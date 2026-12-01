@@ -1,5 +1,5 @@
-import { ArrayParser, BooleanParser, LiteralParser, MapParser, NumberParser, ObjectParser } from '../parser/index.ts';
-import { StringParser } from '../parser/string.parser.ts';
+import { ArrayParser, BooleanParser, LiteralParser, MapParser, NumberParser, ObjectParser } from './parser/index.ts';
+import { StringParser } from './parser/string.parser.ts';
 
 export const tsconfigParser = new ObjectParser({
     required: true,

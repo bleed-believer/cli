@@ -1,4 +1,4 @@
-import type { ExtendsResolver, PathModule, ProjectResolver } from '../../tsconfig-resolver/index.ts';
+import type { ExtendsResolver, PathModule, ProjectResolver } from '../tsconfig-resolver/index.ts';
 
 export interface TsconfigInject {
     extendsResolver?: Pick<ExtendsResolver, 'resolve'>;

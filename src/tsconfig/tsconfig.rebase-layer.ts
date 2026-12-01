@@ -1,4 +1,4 @@
-import type { PathModule } from '../tsconfig-resolver/index.ts';
+import type { PathModule } from './tsconfig-resolver/index.ts';
 import type { TsconfigLayer } from './interfaces/index.ts';
 
 import { hasConfigDirTemplate } from './tsconfig.has-config-dir-template.ts';

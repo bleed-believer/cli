@@ -1,6 +1,6 @@
 import type { ParsedTsconfigLayer, TsconfigLayer } from './interfaces/index.ts';
 
-import { InvalidValueError } from '../parser/index.ts';
+import { InvalidValueError } from './parser/index.ts';
 import { tsconfigParser } from './tsconfig.parser.ts';
 import { splitNulls } from './tsconfig.split-nulls.ts';
 import { parseExtends } from './tsconfig.extends.ts';

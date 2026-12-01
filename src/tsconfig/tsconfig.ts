@@ -1,7 +1,7 @@
 import type { ParsedTsconfigLayer, TsconfigData, TsconfigInject, TsconfigLayer } from './interfaces/index.ts';
 
 import { CircularExtendsError, InvalidTsconfigError } from './errors/index.ts';
-import { ExtendsResolver, ProjectResolver } from '../tsconfig-resolver/index.ts';
+import { ExtendsResolver, ProjectResolver } from './tsconfig-resolver/index.ts';
 import { substituteConfigDir } from './tsconfig.substitute-config-dir.ts';
 import { parseTsconfigLayer } from './tsconfig.parse-layer.ts';
 import { rebaseLayer } from './tsconfig.rebase-layer.ts';

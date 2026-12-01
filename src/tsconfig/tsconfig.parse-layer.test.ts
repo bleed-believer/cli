@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 
-import { InvalidValueError, ParseObjectError } from '../parser/index.ts';
+import { InvalidValueError, ParseObjectError } from './parser/index.ts';
 import { parseTsconfigLayer } from './tsconfig.parse-layer.ts';
 import { InvalidExtendsError } from './errors/index.ts';
 

@@ -1,4 +1,4 @@
-import type { PathModule } from '../tsconfig-resolver/index.ts';
+import type { PathModule } from './tsconfig-resolver/index.ts';
 
 /**
  * Converts a path relative to `fromDir` into the same path relative to `toDir`.

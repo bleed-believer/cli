@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import pathModule from 'node:path/posix';
 
 import { CircularExtendsError, InvalidExtendsError, InvalidTsconfigError } from './errors/index.ts';
-import { ExtendsNotFoundError, ProjectNotFoundError } from '../tsconfig-resolver/index.ts';
+import { ExtendsNotFoundError, ProjectNotFoundError } from './tsconfig-resolver/index.ts';
 import { Tsconfig } from './tsconfig.ts';
 
 interface Scenario {
