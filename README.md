@@ -1,13 +1,15 @@
 # @bleed-believer/cli
 
-Run TypeScript directly with Node.js, using your `tsconfig.json`: path aliases,
+Run and build TypeScript with Node.js, using your `tsconfig.json`: path aliases,
 decorators, enums and the module format all work like they do after compiling
 with `tsc`. The code is transformed with [swc](https://swc.rs), so there is no
-type checking and no build step.
+type checking (use `tsc --noEmit` for that).
 
-> **Scope of v2.** For now, this version only *runs* TypeScript through
-> `node --import`. The `bleed` executable from v1 (`bleed start`, `bleed build`,
-> `--config`) isn't available yet. A command to transpile the project is planned.
+It has two parts:
+
+-   **A loader** for `node --import`, that runs your `.ts` files directly.
+-   **The `bleed` executable**, to run your entry file (`bleed start`) and to
+    transpile the whole project (`bleed build`).
 
 ## Requirements
 
@@ -19,9 +21,26 @@ type checking and no build step.
 npm i --save-dev @bleed-believer/cli
 ```
 
-`typescript` isn't needed to run your code, only to type-check it (`tsc --noEmit`).
+`typescript` isn't needed to run or build your code, only to type-check it.
 
-## Usage
+## Quick start
+
+```json
+{
+    "scripts": {
+        "start": "bleed start ./src/index.ts",
+        "dev": "bleed start -w ./src/index.ts",
+        "check": "tsc --noEmit",
+        "build": "bleed build"
+    }
+}
+```
+
+```shell
+npx bleed help
+```
+
+## Running TypeScript
 
 Load the package with `--import`, then pass your entry file and its arguments as usual:
 
@@ -35,36 +54,117 @@ node --import @bleed-believer/cli ./src/index.ts server --dev
 node --watch --import @bleed-believer/cli ./src/index.ts
 ```
 
-In `package.json`:
+### `bleed start <target> [-w] [-- args]`
+
+Does the same in a child Node process: the arguments after `--` go to your
+program, and `-w` (`--watch`) restarts it when its files change (Node's own
+watch mode). The signals sent to `bleed` reach your program, and `bleed` ends
+with your program's exit code.
+
+```shell
+npx bleed start ./src/index.ts -- server --dev
+```
+
+## Building
+
+### `bleed build [project]`
+
+Transpiles a project with swc and writes the files where `tsc` would write
+them. `project` is a tsconfig file, or a folder with a `tsconfig.json`, like
+`tsc -p`. Without it, a `tsconfig.json` is searched upwards from the current
+folder.
+
+```shell
+npx bleed build
+npx bleed build ./tsconfig.build.json
+```
+
+-   **The files**: the `.ts`, `.tsx`, `.mts` and `.cts` files of the tsconfig
+    (`files`, `include` and `exclude`, with the same rules as `tsc`), without the
+    `.d.ts` files. Other files (`.json`, assets…) aren't copied.
+-   **Where they go**: like `tsc` 7. With `outDir`, at the same path relative to
+    `rootDir`, which defaults to the tsconfig's folder (so with
+    `"include": ["./src"]` and no `rootDir` you get `dist/src/…`; set
+    `"rootDir": "./src"` to get `dist/…`). Without `outDir`, beside each source.
+    With `outDir`, a file outside `rootDir` fails.
+-   **Extensions**: `.ts` → `.js`, `.mts` → `.mjs`, `.cts` → `.cjs`, `.tsx` →
+    `.js` (`.jsx` with `"jsx": "preserve"`).
+-   **The format of each file** follows the same rules as running it (see
+    [Module format](#module-format)), so with `node16`…`nodenext` each file is
+    emitted in the format of its package.json `"type"` and its extension.
+-   **Imports**: path aliases are replaced by relative paths, and relative
+    imports ending in `.ts`, `.mts` or `.cts` are rewritten to `.js`, `.mjs` and
+    `.cjs` (always, as with `rewriteRelativeImportExtensions`).
+-   **`noEmit` and `emitDeclarationOnly` are ignored**: the JavaScript is always
+    written (see [One tsconfig for everything](#one-tsconfig-for-everything)).
+-   **Source maps**: `sourceMap` writes a `.map` beside each file, and
+    `inlineSourceMap` puts it inside the file.
+-   **Declarations** (`declaration` or `composite`) are written only with
+    `"isolatedDeclarations": true`, which swc needs to emit them without a type
+    checker (`tsc --noEmit` tells you which exports need explicit types).
+    Without it, a `DeclarationsSkippedWarning` is shown and no `.d.ts` is written.
+-   **Errors**: a file that fails doesn't stop the others. They're all reported,
+    and the command ends with exit code 1. When only the declarations of a file
+    fail, its JavaScript is written anyway, like `tsc` does.
+-   **`references`** aren't built: run `bleed build` on each project.
+
+The output folder isn't cleaned first: remove it before building if files were
+renamed or deleted.
+
+### One tsconfig for everything
+
+Since `bleed build` ignores `noEmit`, the same tsconfig can run your code with
+Node, type-check it and build it, even when your imports end in `.ts`
+(`allowImportingTsExtensions` requires `noEmit`):
 
 ```json
 {
-    "scripts": {
-        "start": "node --import @bleed-believer/cli ./src/index.ts",
-        "dev": "node --watch --import @bleed-believer/cli ./src/index.ts"
+    "compilerOptions": {
+        "module": "nodenext",
+        "strict": true,
+        "noEmit": true,
+        "allowImportingTsExtensions": true,
+        "outDir": "./dist",
+        "rootDir": "./src"
+    },
+    "include": [ "./src" ]
+}
+```
+
+For settings that only the build needs, extend it in a `tsconfig.build.json`:
+
+```json
+{
+    "extends": "./tsconfig.json",
+    "exclude": [ "./src/**/*.test.ts" ],
+    "compilerOptions": {
+        "declaration": true,
+        "isolatedDeclarations": true
     }
 }
 ```
 
-## What it does
+```shell
+npx bleed build ./tsconfig.build.json
+```
 
--   **Reads your tsconfig like tsc 7**: `extends` (relative paths and packages,
-    with their `exports`), `${configDir}`, and every path option relative to the
-    file that declares it.
--   **Path aliases**: imports that match `compilerOptions.paths` are resolved at
-    runtime.
+## How your tsconfig is read
+
+-   **Like tsc 7**: `extends` (relative paths and packages, with their
+    `exports`), `${configDir}`, and every path option relative to the file that
+    declares it.
+-   **Path aliases**: imports that match `compilerOptions.paths` are resolved.
 -   **Full TypeScript syntax**, not only type stripping: enums, namespaces,
     parameter properties, decorators (legacy ones with `experimentalDecorators`,
     including `emitDecoratorMetadata`, and standard ones otherwise) and JSX in
     `.tsx` files.
--   **`.js` imports find their `.ts` files**: `./user.js` loads `./user.ts` when
-    it exists (also `.mjs` → `.mts`, `.cjs` → `.cts` and `.jsx` → `.tsx`), so the
-    imports you write for the compiled output work too.
+-   **`.js` imports find their `.ts` files** when running: `./user.js` loads
+    `./user.ts` when it exists (also `.mjs` → `.mts`, `.cjs` → `.cts` and
+    `.jsx` → `.tsx`), so the imports you write for the compiled output work too.
 -   **Source maps**: when the tsconfig enables `sourceMap` or `inlineSourceMap`,
     stack traces point to the lines of your `.ts` files.
--   **Monorepos**: every file uses the tsconfig of its own package (see below).
 
-## Which tsconfig is used
+### Which tsconfig is used when running
 
 At startup, a `tsconfig.json` is searched upwards from the current working
 directory, like `tsc` does without `-p`. It must exist.
@@ -108,14 +208,28 @@ package.json to make both behave the same, or silence the warning:
 node --disable-warning=TypelessPackageWarning --import @bleed-believer/cli ./src/index.ts
 ```
 
+## Upgrading from v1
+
+-   **Node.js 26** is required.
+-   **`--config` is gone**. `bleed start` (and the loader) pick the tsconfig of
+    each file (see [Which tsconfig is used when running](#which-tsconfig-is-used-when-running)),
+    and `bleed build` takes the tsconfig as an optional argument:
+    `bleed build -c tsconfig.build.json` is now `bleed build tsconfig.build.json`.
+-   **`bleed build` follows `tsc` 7**: the output layout, the extensions and the
+    module format of each file are the ones `tsc` would emit.
+
 ## Known limitations
 
 -   **No type checking**: run `tsc --noEmit` for that.
+-   **`bleed build`** writes no `declarationMap` files, doesn't use `mapRoot`,
+    and doesn't follow symlinked folders when it lists the files.
 -   **A file that no tsconfig includes**, and that is only reached through an
-    import, uses the nearest tsconfig. `tsc -p` would compile it with the
-    options of the project that imports it.
+    import, uses the nearest tsconfig when running. `tsc -p` would compile it
+    with the options of the project that imports it.
 -   **`import x = require("…")`** isn't supported with `"module": "preserve"`.
 -   **Some `paths` patterns are rejected** with an `UnsupportedPathsError`,
     because swc can't handle them.
+-   **With `"module": "commonjs"`**, path aliases that end in `.ts` keep that
+    extension in the output (relative imports are rewritten).
 -   **TypeScript files inside `node_modules`** are transformed too, while Node
     refuses to run them.

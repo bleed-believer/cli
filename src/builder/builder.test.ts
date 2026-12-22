@@ -1,0 +1,224 @@
+import type { BuilderInject, DirentObject } from './interfaces/index.ts';
+import type { CompilerOptions } from '../srcrc/index.ts';
+import type { TsconfigData } from '../tsconfig/index.ts';
+
+import { describe, it } from 'node:test';
+import posix from 'node:path/posix';
+
+import { DeclarationsSkippedWarning, FileOutsideRootDirError } from './errors/index.ts';
+import { Builder } from './builder.ts';
+
+/** An in-memory file system (POSIX absolute paths); swc runs for real. */
+class FilesFake implements BuilderInject {
+    readonly pathModule = posix;
+    readonly process = { platform: 'linux' as NodeJS.Platform };
+    readonly concurrency = 2;
+    readonly warnings: Error[] = [];
+    readonly written = new Map<string, string>();
+    #files: Record<string, string>;
+
+    constructor(files: Record<string, string>) {
+        this.#files = { ...files };
+    }
+
+    #enoent(path: string): never {
+        const err = new Error(`ENOENT: ${path}`) as Error & { code: string; };
+        err.code = 'ENOENT';
+        throw err;
+    }
+
+    readdirSync(path: string): DirentObject[] {
+        const prefix = `${path}/`;
+        const entries = new Map<string, boolean>();
+        for (const file of Object.keys(this.#files)) {
+            if (file.startsWith(prefix)) {
+                const [ name, ...rest ] = file.slice(prefix.length).split('/');
+                entries.set(name, rest.length === 0);
+            }
+        }
+
+        return Array
+            .from(entries)
+            .map(([ name, isFile ]) => ({ name, isFile: () => isFile, isDirectory: () => !isFile }));
+    }
+
+    readFileSync(path: string): string {
+        return Object.hasOwn(this.#files, path)
+        ?   this.#files[path]
+        :   this.#enoent(path);
+    }
+
+    async readFile(path: string): Promise<string> {
+        return this.readFileSync(path);
+    }
+
+    async writeFile(path: string, data: string): Promise<void> {
+        this.written.set(path, data);
+    }
+
+    async mkdir(): Promise<void> {}
+
+    emitWarning(warning: Error): void {
+        this.warnings.push(warning);
+    }
+}
+
+/** Builds a `TsconfigData` with only the given values (like `Tsconfig.load` returns it). */
+function tsconfig(compilerOptions: CompilerOptions, rest?: { include?: string[]; }): TsconfigData {
+    return { path: '/p/tsconfig.json', include: [ './src' ], compilerOptions, ...rest } as TsconfigData;
+}
+
+describe('Builder.build(tsconfig); → outputs', () => {
+    it('ES modules in the outDir, relative ".ts" imports rewritten, declarations skipped', async (t: it.TestContext) => {
+        const fake = new FilesFake({
+            '/p/package.json':      '{ "type": "module" }',
+            '/p/src/index.ts':      'import { a } from "./sub/a.ts";\nexport const b: number = a;\n',
+            '/p/src/sub/a.ts':      'export const a = 1;\n',
+            '/p/src/types.d.ts':    'export type T = 1;\n',
+        });
+
+        const results = await new Builder(fake).build(tsconfig({ outDir: './dist', rootDir: './src', module: 'esnext' }));
+        t.assert.deepStrictEqual(results, [
+            { source: '/p/src/index.ts', outputs: [ '/p/dist/index.js' ] },
+            { source: '/p/src/sub/a.ts', outputs: [ '/p/dist/sub/a.js' ] },
+        ]);
+
+        t.assert.strictEqual(
+            fake.written.get('/p/dist/index.js'),
+            'import { a } from "./sub/a.js";\nexport const b = a;\n'
+        );
+
+        t.assert.deepStrictEqual(fake.warnings, []);
+    });
+
+    it('the format of each file, like tsc: node20 follows the package.json "type" and the extension', async (t: it.TestContext) => {
+        const fake = new FilesFake({
+            '/p/package.json':      '{ "type": "commonjs" }',
+            '/p/src/a.ts':          'export const a = 1;\n',
+            '/p/src/b.mts':         'export const b = 1;\n',
+            '/p/src/esm/package.json': '{ "type": "module" }',
+            '/p/src/esm/c.ts':      'export const c = 1;\n',
+        });
+
+        await new Builder(fake).build(tsconfig({ module: 'node20' }));
+        t.assert.match(fake.written.get('/p/src/a.js')!, /^"use strict";\nObject.defineProperty\(exports, "__esModule"/);
+        t.assert.strictEqual(fake.written.get('/p/src/b.mjs'), 'export const b = 1;\n');
+        t.assert.strictEqual(fake.written.get('/p/src/esm/c.js'), 'export const c = 1;\n');
+    });
+
+    it('noEmit and emitDeclarationOnly are ignored', async (t: it.TestContext) => {
+        const fake = new FilesFake({ '/p/src/a.ts': 'export const a = 1;\n' });
+        await new Builder(fake).build(tsconfig({ noEmit: true, emitDeclarationOnly: true }));
+        t.assert.deepStrictEqual([ ...fake.written.keys() ], [ '/p/src/a.js' ]);
+    });
+
+    it('sourceMap: a separate map, with its file and the source relative to it', async (t: it.TestContext) => {
+        const fake = new FilesFake({ '/p/src/sub/a.ts': 'export const a: number = 1;\n' });
+        const results = await new Builder(fake).build(tsconfig({ outDir: './dist', sourceMap: true }));
+        t.assert.deepStrictEqual(results[0].outputs, [ '/p/dist/src/sub/a.js.map', '/p/dist/src/sub/a.js' ]);
+        t.assert.strictEqual(fake.written.get('/p/dist/src/sub/a.js'), 'export const a = 1;\n//# sourceMappingURL=a.js.map');
+
+        const map = JSON.parse(fake.written.get('/p/dist/src/sub/a.js.map')!);
+        t.assert.strictEqual(map.version, 3);
+        t.assert.strictEqual(map.file, 'a.js');
+        t.assert.deepStrictEqual(map.sources, [ '../../../src/sub/a.ts' ]);
+        t.assert.strictEqual(map.sourcesContent, undefined);
+    });
+
+    it('inlineSourceMap: the map goes in the code', async (t: it.TestContext) => {
+        const fake = new FilesFake({ '/p/src/a.ts': 'export const a: number = 1;\n' });
+        const results = await new Builder(fake).build(tsconfig({ inlineSourceMap: true }));
+        t.assert.deepStrictEqual(results[0].outputs, [ '/p/src/a.js' ]);
+        t.assert.match(fake.written.get('/p/src/a.js')!, /\/\/# sourceMappingURL=data:application\/json;/);
+    });
+
+    it('declaration + isolatedDeclarations: declarations in the declarationDir', async (t: it.TestContext) => {
+        const fake = new FilesFake({
+            '/p/src/a.ts':  'import type { B } from "./b.js";\nexport function f(x: B): string { return x; }\n',
+            '/p/src/b.mts': 'export type B = string;\n',
+        });
+
+        const options = { outDir: './dist', rootDir: './src', declarationDir: './types', declaration: true, isolatedDeclarations: true };
+        const results = await new Builder(fake).build(tsconfig(options));
+        t.assert.deepStrictEqual(results, [
+            { source: '/p/src/a.ts', outputs: [ '/p/dist/a.js', '/p/types/a.d.ts' ] },
+            { source: '/p/src/b.mts', outputs: [ '/p/dist/b.mjs', '/p/types/b.d.mts' ] },
+        ]);
+
+        t.assert.strictEqual(
+            fake.written.get('/p/types/a.d.ts'),
+            'import type { B } from "./b.js";\nexport declare function f(x: B): string;\n'
+        );
+
+        t.assert.deepStrictEqual(fake.warnings, []);
+    });
+
+    it('declaration without isolatedDeclarations: a warning, and no declarations', async (t: it.TestContext) => {
+        const fake = new FilesFake({ '/p/src/a.ts': 'export const a = 1;\n' });
+        await new Builder(fake).build(tsconfig({ declaration: true }));
+        t.assert.deepStrictEqual([ ...fake.written.keys() ], [ '/p/src/a.js' ]);
+        t.assert.strictEqual(fake.warnings.length, 1);
+        t.assert.ok(fake.warnings[0] instanceof DeclarationsSkippedWarning);
+        t.assert.strictEqual((fake.warnings[0] as DeclarationsSkippedWarning).tsconfigPath, '/p/tsconfig.json');
+    });
+
+    it('path aliases are resolved', async (t: it.TestContext) => {
+        const fake = new FilesFake({
+            '/p/src/app/index.ts':  'import { a } from "@lib/a.ts";\nexport const b = a;\n',
+            '/p/src/lib/a.ts':      'export const a = 1;\n',
+        });
+
+        await new Builder(fake).build(tsconfig({ outDir: './dist', rootDir: './src', paths: { '@lib/*': [ './src/lib/*' ] } }));
+        t.assert.strictEqual(
+            fake.written.get('/p/dist/app/index.js'),
+            'import { a } from "../lib/a.js";\nexport const b = a;\n'
+        );
+    });
+});
+
+describe('Builder.build(tsconfig); → errors', () => {
+    it('a file that fails does not stop the others', async (t: it.TestContext) => {
+        const fake = new FilesFake({
+            '/p/src/a.ts':      'export const a = ;\n',
+            '/p/src/b.ts':      'export const b = 1;\n',
+        });
+
+        const [ a, b ] = await new Builder(fake).build(tsconfig({}));
+        t.assert.strictEqual(a.source, '/p/src/a.ts');
+        t.assert.deepStrictEqual(a.outputs, []);
+        t.assert.ok(a.error);
+        t.assert.deepStrictEqual(b, { source: '/p/src/b.ts', outputs: [ '/p/src/b.js' ] });
+    });
+
+    it('a declaration that breaks the isolated declarations rules fails the file, but its JavaScript is written', async (t: it.TestContext) => {
+        const fake = new FilesFake({ '/p/src/a.ts': 'export function f(x: number) { return x; }\n' });
+        const [ a ] = await new Builder(fake).build(tsconfig({ declaration: true, isolatedDeclarations: true, sourceMap: true }));
+        t.assert.match(String(a.error), /TS9007/);
+        t.assert.deepStrictEqual(a.outputs, [ '/p/src/a.js.map', '/p/src/a.js' ]);
+        t.assert.strictEqual(
+            fake.written.get('/p/src/a.js'),
+            'export function f(x) {\n    return x;\n}\n//# sourceMappingURL=a.js.map'
+        );
+    });
+
+    it('a syntax error with isolated declarations fails the file, with the error of the code', async (t: it.TestContext) => {
+        const fake = new FilesFake({ '/p/src/a.ts': 'export const a = ;\n' });
+        const [ a ] = await new Builder(fake).build(tsconfig({ declaration: true, isolatedDeclarations: true }));
+        t.assert.match(String(a.error), /Expression expected/);
+        t.assert.deepStrictEqual(a.outputs, []);
+        t.assert.deepStrictEqual([ ...fake.written.keys() ], []);
+    });
+
+    it('a file outside the rootDir fails', async (t: it.TestContext) => {
+        const fake = new FilesFake({ '/p/src/a.ts': '', '/p/other/b.ts': '' });
+        const results = await new Builder(fake).build(tsconfig({ outDir: './dist', rootDir: './src' }, { include: [ './src', './other' ] }));
+        t.assert.deepStrictEqual(results[1], { source: '/p/src/a.ts', outputs: [ '/p/dist/a.js' ] });
+        t.assert.strictEqual(results[0].source, '/p/other/b.ts');
+        t.assert.ok(results[0].error instanceof FileOutsideRootDirError);
+    });
+
+    it('no files: no results', async (t: it.TestContext) => {
+        const fake = new FilesFake({});
+        t.assert.deepStrictEqual(await new Builder(fake).build(tsconfig({})), []);
+    });
+});
