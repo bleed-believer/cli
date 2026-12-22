@@ -1,6 +1,12 @@
-import { Tsconfig } from './tsconfig/index.ts';
-import { Swcrc } from './srcrc/index.ts';
+import { registerHooks, setSourceMapsSupport } from 'node:module';
 
-const tsconfig = await new Tsconfig().load('./tsconfig.json');
-const swcrc = new Swcrc().transform(tsconfig);
-console.log(swcrc);
+import { CustomHook } from './custom-hooks/index.ts';
+import { Tsconfig } from './tsconfig/index.ts';
+
+const tsconfigData = await new Tsconfig().load();
+const customHooks = new CustomHook(tsconfigData);
+setSourceMapsSupport(true);
+registerHooks({
+    load:       (...args) => customHooks.load(...args),
+    resolve:    (...args) => customHooks.resolve(...args)
+});
