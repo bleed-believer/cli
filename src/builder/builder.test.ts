@@ -114,7 +114,7 @@ describe('Builder.build(tsconfig); → outputs', () => {
 
     it('sourceMap: a separate map, with its file and the source relative to it', async (t: it.TestContext) => {
         const fake = new FilesFake({ '/p/src/sub/a.ts': 'export const a: number = 1;\n' });
-        const results = await new Builder(fake).build(tsconfig({ outDir: './dist', sourceMap: true }));
+        const results = await new Builder(fake).build(tsconfig({ outDir: './dist', rootDir: '.', sourceMap: true }));
         t.assert.deepStrictEqual(results[0].outputs, [ '/p/dist/src/sub/a.js.map', '/p/dist/src/sub/a.js' ]);
         t.assert.strictEqual(fake.written.get('/p/dist/src/sub/a.js'), 'export const a = 1;\n//# sourceMappingURL=a.js.map');
 
@@ -123,6 +123,42 @@ describe('Builder.build(tsconfig); → outputs', () => {
         t.assert.strictEqual(map.file, 'a.js');
         t.assert.deepStrictEqual(map.sources, [ '../../../src/sub/a.ts' ]);
         t.assert.strictEqual(map.sourcesContent, undefined);
+    });
+
+    it('no rootDir: the outputs are relative to the folder that contains every source', async (t: it.TestContext) => {
+        const fake = new FilesFake({
+            '/p/src/index.ts':      'export const a = 1;\n',
+            '/p/src/lib/b.ts':      'export const b = 1;\n',
+        });
+
+        const options = { outDir: './dist', declarationDir: './types', declaration: true, isolatedDeclarations: true };
+        const results = await new Builder(fake).build(tsconfig(options));
+        t.assert.deepStrictEqual(results.map(x => x.outputs), [
+            [ '/p/dist/index.js', '/p/types/index.d.ts' ],
+            [ '/p/dist/lib/b.js', '/p/types/lib/b.d.ts' ],
+        ]);
+    });
+
+    it('no rootDir: sources in sibling folders keep them', async (t: it.TestContext) => {
+        const fake = new FilesFake({
+            '/p/src/a.ts':      'export const a = 1;\n',
+            '/p/scripts/b.ts':  'export const b = 1;\n',
+        });
+
+        const results = await new Builder(fake).build(tsconfig({ outDir: './dist' }, { include: [ './src', './scripts' ] }));
+        t.assert.deepStrictEqual(results.map(x => x.outputs), [ [ '/p/dist/scripts/b.js' ], [ '/p/dist/src/a.js' ] ]);
+    });
+
+    it('no rootDir nor outDir: beside each source', async (t: it.TestContext) => {
+        const fake = new FilesFake({ '/p/src/lib/a.ts': 'export const a = 1;\n' });
+        const results = await new Builder(fake).build(tsconfig({}));
+        t.assert.deepStrictEqual(results[0].outputs, [ '/p/src/lib/a.js' ]);
+    });
+
+    it('an explicit rootDir is kept', async (t: it.TestContext) => {
+        const fake = new FilesFake({ '/p/src/lib/a.ts': 'export const a = 1;\n' });
+        const results = await new Builder(fake).build(tsconfig({ outDir: './dist', rootDir: './src' }));
+        t.assert.deepStrictEqual(results[0].outputs, [ '/p/dist/lib/a.js' ]);
     });
 
     it('inlineSourceMap: the map goes in the code', async (t: it.TestContext) => {

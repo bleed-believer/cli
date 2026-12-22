@@ -12,6 +12,7 @@ import pathModule from 'node:path';
 import { Swcrc } from '../srcrc/index.ts';
 import { listRootFiles } from './list-root-files.ts';
 import { getOutputPaths } from './get-output-paths.ts';
+import { getCommonSourceDir } from './get-common-source-dir.ts';
 import { DeclarationsSkippedWarning } from './errors/index.ts';
 import { findPackageScope, getEmitFormat } from '../custom-hooks/index.ts';
 
@@ -60,14 +61,32 @@ export class Builder {
         outputs.push(path);
     }
 
+    /**
+     * The tsconfig that places the outputs. Without `rootDir`, when there is an
+     * `outDir` or a `declarationDir`, the `rootDir` is the folder that contains
+     * every source (see `getCommonSourceDir`), like tsc until 5.x. tsc 7 uses the
+     * tsconfig's folder, but it fails (TS5011) whenever that gives another result.
+     */
+    #getLayout(tsconfig: TsconfigData, sources: string[]): TsconfigData {
+        const options: CompilerOptions = tsconfig.compilerOptions ?? {};
+        if (options.rootDir !== undefined || (options.outDir === undefined && options.declarationDir === undefined)) {
+            return tsconfig;
+        }
+
+        const { pathModule, process } = this.#injected;
+        const rootDir = getCommonSourceDir(sources, { pathModule, process }) ?? '.';
+        return { ...tsconfig, compilerOptions: { ...options, rootDir } } as TsconfigData;
+    }
+
     async #buildFile(
         tsconfig: TsconfigData,
+        layout: TsconfigData,
         swcData: SwcrcData,
         source: string,
         outputs: string[]
     ): Promise<void> {
         const { basename, dirname, relative, sep } = this.#injected.pathModule;
-        const paths: OutputPaths = getOutputPaths(tsconfig, source, { pathModule: this.#injected.pathModule });
+        const paths: OutputPaths = getOutputPaths(layout, source, { pathModule: this.#injected.pathModule });
         const extension = /\.[mc]?tsx?$/i.exec(source)![0];
         const { type } = findPackageScope(source, {
             pathModule: this.#injected.pathModule,
@@ -140,7 +159,9 @@ export class Builder {
     /**
      * Transpiles the root files of a tsconfig (see `listRootFiles`) with swc, like
      * tsc would emit them (see `getOutputPaths`), each one in the module format tsc
-     * emits it in (see `getEmitFormat`). Unlike tsc:
+     * emits it in (see `getEmitFormat`). Unlike tsc 7:
+     * - Without `rootDir`, the outputs are placed relative to the folder that
+     * contains every source, like tsc until 5.x (see `getCommonSourceDir`).
      * - `noEmit` and `emitDeclarationOnly` are ignored: the JavaScript is always written.
      * - The declarations are written only with `isolatedDeclarations` (and
      * `declaration` or `composite`). Without it, a `DeclarationsSkippedWarning` is emitted.
@@ -161,6 +182,7 @@ export class Builder {
 
         const { readdirSync, pathModule, process } = this.#injected;
         const sources = listRootFiles(tsconfig, { readdirSync, pathModule, process });
+        const layout = this.#getLayout(tsconfig, sources);
         const results: BuildResult[] = sources.map(source => ({ source, outputs: [] }));
 
         let next = 0;
@@ -168,7 +190,7 @@ export class Builder {
             while (next < results.length) {
                 const result = results[next++];
                 try {
-                    await this.#buildFile(tsconfig, swcData, result.source, result.outputs);
+                    await this.#buildFile(tsconfig, layout, swcData, result.source, result.outputs);
                 } catch (err) {
                     result.error = err;
                 }

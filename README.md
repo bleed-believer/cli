@@ -82,11 +82,14 @@ npx bleed build ./tsconfig.build.json
 -   **The files**: the `.ts`, `.tsx`, `.mts` and `.cts` files of the tsconfig
     (`files`, `include` and `exclude`, with the same rules as `tsc`), without the
     `.d.ts` files. Other files (`.json`, assets…) aren't copied.
--   **Where they go**: like `tsc` 7. With `outDir`, at the same path relative to
-    `rootDir`, which defaults to the tsconfig's folder (so with
-    `"include": ["./src"]` and no `rootDir` you get `dist/src/…`; set
-    `"rootDir": "./src"` to get `dist/…`). Without `outDir`, beside each source.
-    With `outDir`, a file outside `rootDir` fails.
+-   **Where they go**: with `outDir`, at the same path relative to `rootDir`.
+    Without `outDir`, beside each source. With `outDir`, a file outside
+    `rootDir` fails.
+-   **Without `rootDir`**, it's the deepest folder that contains every source,
+    like `tsc` did until 5.x: with `"include": ["./src"]` you get `dist/…`.
+    `tsc` 7 uses the tsconfig's folder instead (`dist/src/…`), but it fails
+    with TS5011 whenever that gives a different result, so the output only
+    differs from `tsc` 7's where `tsc` 7 refuses to build.
 -   **Extensions**: `.ts` → `.js`, `.mts` → `.mjs`, `.cts` → `.cjs`, `.tsx` →
     `.js` (`.jsx` with `"jsx": "preserve"`).
 -   **The format of each file** follows the same rules as running it (see
@@ -216,7 +219,8 @@ node --disable-warning=TypelessPackageWarning --import @bleed-believer/cli ./src
     and `bleed build` takes the tsconfig as an optional argument:
     `bleed build -c tsconfig.build.json` is now `bleed build tsconfig.build.json`.
 -   **`bleed build` follows `tsc` 7**: the output layout, the extensions and the
-    module format of each file are the ones `tsc` would emit.
+    module format of each file are the ones `tsc` would emit (except `rootDir`,
+    see [Building](#building)).
 
 ## Known limitations
 
