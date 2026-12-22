@@ -1,4 +1,4 @@
-import type { ResolveSpecifierInject } from './resolve-specifier.ts';
+import type { ResolveSpecifierInject } from './interfaces/index.ts';
 
 import { describe, it } from 'node:test';
 import posix from 'node:path/posix';

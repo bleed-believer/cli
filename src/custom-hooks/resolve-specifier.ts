@@ -1,14 +1,8 @@
+import type { ResolveSpecifierInject } from './interfaces/index.ts';
+
 import { statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-
-export interface ResolveSpecifierInject {
-    process?: { platform: NodeJS.Platform; };
-
-    resolve?(...p: string[]): string;
-    statSync?(path: string): { isFile(): boolean };
-    isAbsolute?(path: string): boolean;
-}
 
 export interface ResolveSpecifierContext {
     parentURL?: string;
