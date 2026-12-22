@@ -12,6 +12,7 @@
             "syntax": "typescript"
         },
         "baseUrl": "./",
+        "rewriteRelativeImportExtensions": true,
         "transform": {
             "verbatimModuleSyntax": true
         }
