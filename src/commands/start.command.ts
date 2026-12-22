@@ -1,10 +1,8 @@
 import type { Command } from '../cli/index.ts';
 
 import { CLI } from '../cli/index.ts';
+import { loaderUrl } from './loader-url.ts';
 import { runNode } from './run-node.ts';
-
-/** The loader of this package (`index.js` once built, `index.ts` in the sources). */
-const loader: string = new URL(import.meta.url.endsWith('.ts') ? '../index.ts' : '../index.js', import.meta.url).href;
 
 const settings = {
     positionals: [ 'start', ':target' ],
@@ -22,7 +20,7 @@ const settings = {
 export const startCommand: Command<typeof settings> = CLI.createCommand(
     settings,
     async ({ positionals: { target }, flags: { watch }, args }) => {
-        const nodeArgs = [ '--import', loader, target, ...args ];
+        const nodeArgs = [ '--import', loaderUrl, target, ...args ];
         if (watch) {
             nodeArgs.unshift('--watch');
         }

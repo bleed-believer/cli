@@ -8,8 +8,8 @@ type checking (use `tsc --noEmit` for that).
 It has two parts:
 
 -   **A loader** for `node --import`, that runs your `.ts` files directly.
--   **The `bleed` executable**, to run your entry file (`bleed start`) and to
-    transpile the whole project (`bleed build`).
+-   **The `bleed` executable**, to run your entry file (`bleed start`), run your
+    tests (`bleed test`) and transpile the whole project (`bleed build`).
 
 ## Requirements
 
@@ -30,6 +30,7 @@ npm i --save-dev @bleed-believer/cli
     "scripts": {
         "start": "bleed start ./src/index.ts",
         "dev": "bleed start -w ./src/index.ts",
+        "test": "bleed test \"src/**/*.test.ts\"",
         "check": "tsc --noEmit",
         "build": "bleed build"
     }
@@ -63,6 +64,23 @@ with your program's exit code.
 
 ```shell
 npx bleed start ./src/index.ts -- server --dev
+```
+
+## Running tests
+
+### `bleed test [...patterns] [-w] [-- node-options]`
+
+Runs your tests with Node's test runner through this package, like
+`node --import @bleed-believer/cli --test`. Every test file runs in its own
+process with the loader. The patterns are globs of test files, expanded by Node
+(quote them so your shell doesn't); without them, Node's default patterns are
+used. The arguments after `--` are options for Node, and `-w` (`--watch`) runs
+the tests again when their files change.
+
+```shell
+npx bleed test "src/**/*.test.ts"
+npx bleed test "src/**/*.dbtest.ts" -- --test-concurrency=1
+npx bleed test -w "src/**/*.test.ts" -- --test-name-pattern="parser"
 ```
 
 ## Building

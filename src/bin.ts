@@ -2,12 +2,13 @@
 import { styleText } from 'node:util';
 
 import { CLI, CommandNotFoundError } from './cli/index.ts';
-import { buildCommand, helpCommand, startCommand } from './commands/index.ts';
+import { buildCommand, helpCommand, startCommand, testCommand } from './commands/index.ts';
 import { banner } from './banner.ts';
 
 const cli = new CLI()
     .addCommand(buildCommand)
     .addCommand(startCommand)
+    .addCommand(testCommand)
     .addCommand(helpCommand);
 
 try {
