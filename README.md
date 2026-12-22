@@ -37,9 +37,8 @@ npm i --save-dev @bleed-believer/cli
 }
 ```
 
-```shell
-npx bleed help
-```
+`npx bleed help` lists the commands with their options. An unknown command
+shows a reminder of `help` and ends with exit code 1.
 
 ## Running TypeScript
 
@@ -75,7 +74,8 @@ Runs your tests with Node's test runner through this package, like
 process with the loader. The patterns are globs of test files, expanded by Node
 (quote them so your shell doesn't); without them, Node's default patterns are
 used. The arguments after `--` are options for Node, and `-w` (`--watch`) runs
-the tests again when their files change.
+the tests again when their files change. `bleed` ends with the test runner's
+exit code (1 when a test fails).
 
 ```shell
 npx bleed test "src/**/*.test.ts"
@@ -236,6 +236,8 @@ node --disable-warning=TypelessPackageWarning --import @bleed-believer/cli ./src
     each file (see [Which tsconfig is used when running](#which-tsconfig-is-used-when-running)),
     and `bleed build` takes the tsconfig as an optional argument:
     `bleed build -c tsconfig.build.json` is now `bleed build tsconfig.build.json`.
+-   **`bleed test` is new**: `node --import @bleed-believer/cli --test "…"`
+    still works, and `bleed test "…"` does the same.
 -   **`bleed build` follows `tsc` 7**: the output layout, the extensions and the
     module format of each file are the ones `tsc` would emit (except `rootDir`,
     see [Building](#building)).
