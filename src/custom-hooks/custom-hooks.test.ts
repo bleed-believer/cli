@@ -9,8 +9,17 @@ import { CustomHook } from './custom-hooks.ts';
 import { ModuleFormatMismatchError, TypelessPackageWarning } from './errors/index.ts';
 
 /** Builds a `TsconfigData` with only the given values (like `Tsconfig.load` returns it). */
-function tsconfig(compilerOptions: CompilerOptions = {}): TsconfigData {
-    return { path: '/p/tsconfig.json', compilerOptions } as TsconfigData;
+function tsconfig(compilerOptions: CompilerOptions = {}, path = '/p/tsconfig.json'): TsconfigData {
+    return { path, compilerOptions } as TsconfigData;
+}
+
+/** The dependencies of a `CustomHook`: the in-memory files, and a finder that always gives `tsconfigData`. */
+function inject(fake: FilesFake, tsconfigData: TsconfigData): CustomHookInject {
+    return {
+        readFileSync: path => fake.readFileSync(path),
+        emitWarning: warning => fake.emitWarning(warning),
+        tsconfigFinder: { find: () => tsconfigData }
+    };
 }
 
 /** A `readFileSync` over in-memory files (any other path throws ENOENT) that keeps the warnings. */
@@ -75,7 +84,7 @@ const nextOutput: LoadFnOutput = { format: 'module', source: 'next' };
 const nextLoad = () => nextOutput;
 
 function load(url: string, format: string | null | undefined, options?: CompilerOptions) {
-    const target = new CustomHook(tsconfig(options), files);
+    const target = new CustomHook(tsconfig(options), inject(files, tsconfig(options)));
     const output = target.load(url, context(format), nextLoad);
     return { ...output, source: String(output.source) };
 }
@@ -95,7 +104,7 @@ describe('CustomHook.load(url, context, nextLoad); → not TypeScript', () => {
 
     for (const [ url, format ] of cases) {
         it(`"${url}" (${format}) → nextLoad`, (t: it.TestContext) => {
-            const target = new CustomHook(tsconfig(), files);
+            const target = new CustomHook(tsconfig(), inject(files, tsconfig()));
             t.assert.strictEqual(target.load(url, context(format), nextLoad), nextOutput);
         });
     }
@@ -291,13 +300,13 @@ describe('CustomHook.load(url, context, nextLoad); → transform', () => {
 describe('CustomHook.load(url, context, nextLoad); → TypelessPackageWarning', () => {
     /** Loads the URLs with one `CustomHook` and returns the warnings it emitted. */
     function warnings(urls: [ string, string | null | undefined ][], options?: CompilerOptions): Error[] {
-        const inject = new FilesFake(filesData);
-        const target = new CustomHook(tsconfig(options), inject);
+        const fake = new FilesFake(filesData);
+        const target = new CustomHook(tsconfig(options), inject(fake, tsconfig(options)));
         for (const [ url, format ] of urls) {
             target.load(url, context(format), nextLoad);
         }
 
-        return inject.warnings;
+        return fake.warnings;
     }
 
     it(`esnext, package.json without "type" → warns with its path`, (t: it.TestContext) => {
@@ -346,4 +355,61 @@ describe('CustomHook.load(url, context, nextLoad); → TypelessPackageWarning', 
             t.assert.strictEqual(warnings([ [ url, format ] ], options).length, 0);
         });
     }
+});
+
+describe('CustomHook.load(url, context, nextLoad); → monorepo (a tsconfig per file)', () => {
+    // "/m" (type module) uses an esnext tsconfig, "/c" (type commonjs) a commonjs one.
+    const tsconfigs: Record<string, TsconfigData> = {
+        '/m': tsconfig({ module: 'esnext', paths: { '@m/*': [ './lib/*' ] } }, '/m/tsconfig.json'),
+        '/c': tsconfig({ module: 'commonjs' }, '/c/tsconfig.json'),
+        '/t': tsconfig({ module: 'preserve' }, '/t/tsconfig.json'),
+    };
+
+    function createTarget() {
+        const fake = new FilesFake({
+            ...filesData,
+            '/m/src/alias.ts': `import { x } from '@m/x.js';\nexport const a = x;`,
+        });
+
+        const found: string[] = [];
+        const target = new CustomHook(tsconfig(), {
+            ...inject(fake, tsconfig()),
+            tsconfigFinder: {
+                find: path => {
+                    found.push(path);
+                    return tsconfigs[path.slice(0, 2)];
+                }
+            }
+        });
+
+        return { target, fake, found };
+    }
+
+    it(`each file is emitted with its own tsconfig`, (t: it.TestContext) => {
+        const { target } = createTarget();
+        const esm = target.load('file:///m/src/esm.ts', context('module-typescript'), nextLoad);
+        const cjs = target.load('file:///c/src/esm.ts', context('commonjs-typescript'), nextLoad);
+        t.assert.strictEqual(esm.format, 'module');
+        t.assert.match(String(esm.source), esmSyntax);
+        t.assert.strictEqual(cjs.format, 'commonjs');
+        t.assert.match(String(cjs.source), cjsSyntax);
+    });
+
+    it(`the tsconfig is searched with the file path`, (t: it.TestContext) => {
+        const { target, found } = createTarget();
+        target.load('file:///c/src/esm.ts', context('commonjs-typescript'), nextLoad);
+        t.assert.deepStrictEqual(found, [ '/c/src/esm.ts' ]);
+    });
+
+    it(`paths aliases are relative to the file's tsconfig`, (t: it.TestContext) => {
+        const { target } = createTarget();
+        const output = target.load('file:///m/src/alias.ts', context('module-typescript'), nextLoad);
+        t.assert.match(String(output.source), /from ["']\.\.\/lib\/x\.js["']/);
+    });
+
+    it(`the warning names the module of the file's tsconfig`, (t: it.TestContext) => {
+        const { target, fake } = createTarget();
+        target.load('file:///t/src/esm.ts', context(null), nextLoad);
+        t.assert.strictEqual((fake.warnings[0] as TypelessPackageWarning).module, 'preserve');
+    });
 });

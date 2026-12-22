@@ -56,11 +56,11 @@ export class ExportsTargetResolver {
      * @param entry The entry selected from `exports`.
      * @returns The existing file, or `undefined` when no target resolves.
      */
-    async resolve(packageDir: string, entry: ExportsEntry): Promise<string | undefined> {
+    resolve(packageDir: string, entry: ExportsEntry): string | undefined {
         const { target } = entry;
         if (typeof target === 'string') {
             const path = this.#buildPath(packageDir, target, entry);
-            return path && await this.#injected.fileSystem.isFile(path)
+            return path && this.#injected.fileSystem.isFile(path)
                 ?   path
                 :   undefined;
         }
@@ -75,7 +75,7 @@ export class ExportsTargetResolver {
             :   [];
 
         for (const candidate of candidates) {
-            const path = await this.resolve(packageDir, { ...entry, target: candidate });
+            const path = this.resolve(packageDir, { ...entry, target: candidate });
             if (path) {
                 return path;
             }

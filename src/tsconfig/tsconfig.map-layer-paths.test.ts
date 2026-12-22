@@ -6,6 +6,8 @@ const mark = (path: string) => `<${path}>`;
 
 describe('mapLayerPaths(layer, transform); → path options', () => {
     const layer = {
+        files: [ './main.ts' ],
+        references: [ { path: '../lib' } ],
         include: [ '../src/**/*' ],
         exclude: [ './tmp' ],
         compilerOptions: {
@@ -26,6 +28,11 @@ describe('mapLayerPaths(layer, transform); → path options', () => {
     it(`include and exclude`, (t: it.TestContext) => {
         t.assert.deepStrictEqual(result.include, [ '<../src/**/*>' ]);
         t.assert.deepStrictEqual(result.exclude, [ '<./tmp>' ]);
+    });
+
+    it(`files and references paths`, (t: it.TestContext) => {
+        t.assert.deepStrictEqual(result.files, [ '<./main.ts>' ]);
+        t.assert.deepStrictEqual(result.references, [ { path: '<../lib>' } ]);
     });
 
     it(`string path options`, (t: it.TestContext) => {

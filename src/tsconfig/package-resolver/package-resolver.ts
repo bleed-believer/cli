@@ -33,9 +33,9 @@ export class PackageResolver {
         );
     }
 
-    async #resolveFromPackage(packageDir: string, subpath: string): Promise<string | undefined> {
+    #resolveFromPackage(packageDir: string, subpath: string): string | undefined {
         const { pathModule, fileSystem } = this.#injected;
-        const packageJson = await fileSystem.readJsonObject(pathModule.resolve(packageDir, 'package.json'));
+        const packageJson = fileSystem.readJsonObject(pathModule.resolve(packageDir, 'package.json'));
 
         // The "exports" field wins over everything else
         if (packageJson?.exports != null) {
@@ -57,7 +57,7 @@ export class PackageResolver {
      * @param fromDir The absolute path of the folder where the search starts.
      * @returns The real path (symlinks resolved) of the file, or `undefined` when it's not found.
      */
-    async resolve(specifier: string, fromDir: string): Promise<string | undefined> {
+    resolve(specifier: string, fromDir: string): string | undefined {
         const { resolve, parse } = this.#injected.pathModule;
         const { name, subpath } = parsePackageSpecifier(specifier);
 
@@ -66,7 +66,7 @@ export class PackageResolver {
             // "node_modules/node_modules" is never searched
             if (parse(folder).base !== 'node_modules') {
                 const packageDir = resolve(folder, 'node_modules', name);
-                const path = await this.#resolveFromPackage(packageDir, subpath);
+                const path = this.#resolveFromPackage(packageDir, subpath);
                 if (path) {
                     return this.#injected.fileSystem.realpath(path);
                 }

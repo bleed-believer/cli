@@ -22,13 +22,13 @@ function createTsconfig(scenario: Scenario) {
     const inject: TsconfigInject = {
         pathModule,
         projectResolver: {
-            resolve: async path => {
+            resolve: path => {
                 calls.project.push(path);
                 return scenario.project;
             }
         },
         extendsResolver: {
-            resolve: async (specifier, configPath) => {
+            resolve: (specifier, configPath) => {
                 calls.extends.push([ specifier, configPath ]);
                 const path = scenario.extends?.[specifier];
                 if (!path) {
@@ -38,7 +38,7 @@ function createTsconfig(scenario: Scenario) {
                 return path;
             }
         },
-        readFile: async path => {
+        readFileSync: path => {
             if (!Object.hasOwn(scenario.files, path)) {
                 const err = new Error(`ENOENT: ${path}`) as Error & { code: string; };
                 err.code = 'ENOENT';
@@ -55,14 +55,14 @@ function createTsconfig(scenario: Scenario) {
 const json = (value: unknown) => JSON.stringify(value);
 
 describe('Tsconfig.load(path); → single file', () => {
-    it(`passes the path to the project resolver`, async (t: it.TestContext) => {
+    it(`passes the path to the project resolver`, (t: it.TestContext) => {
         const { target, calls } = createTsconfig({ project: '/p/tsconfig.json', files: { '/p/tsconfig.json': '{}' } });
-        await target.load('./tsconfig.json');
-        await target.load();
+        target.load('./tsconfig.json');
+        target.load();
         t.assert.deepStrictEqual(calls.project, [ './tsconfig.json', undefined ]);
     });
 
-    it(`returns the validated options and the path`, async (t: it.TestContext) => {
+    it(`returns the validated options and the path`, (t: it.TestContext) => {
         const { target } = createTsconfig({
             project: '/p/tsconfig.json',
             files: {
@@ -74,30 +74,30 @@ describe('Tsconfig.load(path); → single file', () => {
             }
         });
 
-        t.assert.deepStrictEqual(await target.load(), {
+        t.assert.deepStrictEqual(target.load(), {
             path: '/p/tsconfig.json',
             include: [ './src' ],
             compilerOptions: { strict: true, outDir: './dist' }
         });
     });
 
-    it(`null options are removed`, async (t: it.TestContext) => {
+    it(`null options are removed`, (t: it.TestContext) => {
         const { target } = createTsconfig({
             project: '/p/tsconfig.json',
             files: { '/p/tsconfig.json': json({ include: null, compilerOptions: { outDir: null } }) }
         });
 
-        t.assert.deepStrictEqual(await target.load(), { path: '/p/tsconfig.json', compilerOptions: {} });
+        t.assert.deepStrictEqual(target.load(), { path: '/p/tsconfig.json', compilerOptions: {} });
     });
 
-    it(`empty file → {}`, async (t: it.TestContext) => {
+    it(`empty file → {}`, (t: it.TestContext) => {
         const { target } = createTsconfig({ project: '/p/tsconfig.json', files: { '/p/tsconfig.json': '' } });
-        t.assert.deepStrictEqual(await target.load(), { path: '/p/tsconfig.json' });
+        t.assert.deepStrictEqual(target.load(), { path: '/p/tsconfig.json' });
     });
 });
 
 describe('Tsconfig.load(path); → extends', () => {
-    it(`resolves each specifier from the declaring file`, async (t: it.TestContext) => {
+    it(`resolves each specifier from the declaring file`, (t: it.TestContext) => {
         const { target, calls } = createTsconfig({
             project: '/p/tsconfig.json',
             files: {
@@ -111,14 +111,14 @@ describe('Tsconfig.load(path); → extends', () => {
             }
         });
 
-        await target.load();
+        target.load();
         t.assert.deepStrictEqual(calls.extends, [
             [ './cfg/base.json', '/p/tsconfig.json' ],
             [ 'pkg', '/p/cfg/base.json' ]
         ]);
     });
 
-    it(`inherited paths are rebased to the loaded file`, async (t: it.TestContext) => {
+    it(`inherited paths are rebased to the loaded file`, (t: it.TestContext) => {
         const { target } = createTsconfig({
             project: '/p/tsconfig.json',
             files: {
@@ -135,7 +135,7 @@ describe('Tsconfig.load(path); → extends', () => {
             extends: { './cfg/base.json': '/p/cfg/base.json' }
         });
 
-        t.assert.deepStrictEqual(await target.load(), {
+        t.assert.deepStrictEqual(target.load(), {
             path: '/p/tsconfig.json',
             include: [ './src/**/*' ],
             compilerOptions: {
@@ -146,7 +146,7 @@ describe('Tsconfig.load(path); → extends', () => {
         });
     });
 
-    it(`\${configDir} is the folder of the loaded file, not of the declaring file`, async (t: it.TestContext) => {
+    it(`\${configDir} is the folder of the loaded file, not of the declaring file`, (t: it.TestContext) => {
         const { target } = createTsconfig({
             project: '/p/app/tsconfig.json',
             files: {
@@ -163,7 +163,7 @@ describe('Tsconfig.load(path); → extends', () => {
             extends: { '../base/tsconfig.json': '/p/base/tsconfig.json' }
         });
 
-        t.assert.deepStrictEqual(await target.load(), {
+        t.assert.deepStrictEqual(target.load(), {
             path: '/p/app/tsconfig.json',
             include: [ './src' ],
             compilerOptions: {
@@ -174,7 +174,7 @@ describe('Tsconfig.load(path); → extends', () => {
         });
     });
 
-    it(`\${configDir} through a chain of bases`, async (t: it.TestContext) => {
+    it(`\${configDir} through a chain of bases`, (t: it.TestContext) => {
         const { target } = createTsconfig({
             project: '/p/tsconfig.json',
             files: {
@@ -185,10 +185,10 @@ describe('Tsconfig.load(path); → extends', () => {
             extends: { './a/a.json': '/p/a/a.json', './b/b.json': '/p/a/b/b.json' }
         });
 
-        t.assert.deepStrictEqual((await target.load()).compilerOptions, { outDir: './out' });
+        t.assert.deepStrictEqual((target.load()).compilerOptions, { outDir: './out' });
     });
 
-    it(`rebases through every layer of the chain`, async (t: it.TestContext) => {
+    it(`rebases through every layer of the chain`, (t: it.TestContext) => {
         const { target } = createTsconfig({
             project: '/p/tsconfig.json',
             files: {
@@ -199,10 +199,10 @@ describe('Tsconfig.load(path); → extends', () => {
             extends: { './a/a.json': '/p/a/a.json', './b/b.json': '/p/a/b/b.json' }
         });
 
-        t.assert.deepStrictEqual((await target.load()).compilerOptions, { outDir: './a/b/out' });
+        t.assert.deepStrictEqual((target.load()).compilerOptions, { outDir: './a/b/out' });
     });
 
-    it(`the child overrides its bases`, async (t: it.TestContext) => {
+    it(`the child overrides its bases`, (t: it.TestContext) => {
         const { target } = createTsconfig({
             project: '/p/tsconfig.json',
             files: {
@@ -212,10 +212,10 @@ describe('Tsconfig.load(path); → extends', () => {
             extends: { './base.json': '/p/base.json' }
         });
 
-        t.assert.deepStrictEqual((await target.load()).compilerOptions, { target: 'esnext', strict: true });
+        t.assert.deepStrictEqual((target.load()).compilerOptions, { target: 'esnext', strict: true });
     });
 
-    it(`extends array → later bases override earlier ones`, async (t: it.TestContext) => {
+    it(`extends array → later bases override earlier ones`, (t: it.TestContext) => {
         const { target } = createTsconfig({
             project: '/p/tsconfig.json',
             files: {
@@ -226,14 +226,14 @@ describe('Tsconfig.load(path); → extends', () => {
             extends: { './one/a.json': '/p/one/a.json', './two/b.json': '/p/two/b.json' }
         });
 
-        t.assert.deepStrictEqual((await target.load()).compilerOptions, {
+        t.assert.deepStrictEqual((target.load()).compilerOptions, {
             outDir: './two/o2',
             strict: true,
             target: 'es2022'
         });
     });
 
-    it(`null in a middle layer unsets the inherited option`, async (t: it.TestContext) => {
+    it(`null in a middle layer unsets the inherited option`, (t: it.TestContext) => {
         const { target } = createTsconfig({
             project: '/p/tsconfig.json',
             files: {
@@ -244,10 +244,10 @@ describe('Tsconfig.load(path); → extends', () => {
             extends: { './mid.json': '/p/mid.json', './base.json': '/p/base.json' }
         });
 
-        t.assert.deepStrictEqual((await target.load()).compilerOptions, { strict: true });
+        t.assert.deepStrictEqual((target.load()).compilerOptions, { strict: true });
     });
 
-    it(`null in a later base of an array unsets the option of an earlier base`, async (t: it.TestContext) => {
+    it(`null in a later base of an array unsets the option of an earlier base`, (t: it.TestContext) => {
         const { target } = createTsconfig({
             project: '/p/tsconfig.json',
             files: {
@@ -258,10 +258,10 @@ describe('Tsconfig.load(path); → extends', () => {
             extends: { './a.json': '/p/a.json', './b.json': '/p/b.json' }
         });
 
-        t.assert.deepStrictEqual((await target.load()).compilerOptions, {});
+        t.assert.deepStrictEqual((target.load()).compilerOptions, {});
     });
 
-    it(`"compilerOptions": null keeps the inherited options`, async (t: it.TestContext) => {
+    it(`"compilerOptions": null keeps the inherited options`, (t: it.TestContext) => {
         const { target } = createTsconfig({
             project: '/p/tsconfig.json',
             files: {
@@ -271,10 +271,10 @@ describe('Tsconfig.load(path); → extends', () => {
             extends: { './base.json': '/p/base.json' }
         });
 
-        t.assert.deepStrictEqual((await target.load()).compilerOptions, { strict: true });
+        t.assert.deepStrictEqual((target.load()).compilerOptions, { strict: true });
     });
 
-    it(`include and exclude are inherited independently`, async (t: it.TestContext) => {
+    it(`include and exclude are inherited independently`, (t: it.TestContext) => {
         const { target } = createTsconfig({
             project: '/p/tsconfig.json',
             files: {
@@ -284,12 +284,12 @@ describe('Tsconfig.load(path); → extends', () => {
             extends: { './base/b.json': '/p/base/b.json' }
         });
 
-        const result = await target.load();
+        const result = target.load();
         t.assert.deepStrictEqual(result.include, [ './own' ]);
         t.assert.deepStrictEqual(result.exclude, [ './base/src/x' ]);
     });
 
-    it(`the same base extended twice (diamond) is not circular`, async (t: it.TestContext) => {
+    it(`the same base extended twice (diamond) is not circular`, (t: it.TestContext) => {
         const { target } = createTsconfig({
             project: '/p/tsconfig.json',
             files: {
@@ -301,12 +301,68 @@ describe('Tsconfig.load(path); → extends', () => {
             extends: { './a.json': '/p/a.json', './b.json': '/p/b.json', './base.json': '/p/base.json' }
         });
 
-        t.assert.deepStrictEqual((await target.load()).compilerOptions, { strict: true });
+        t.assert.deepStrictEqual((target.load()).compilerOptions, { strict: true });
+    });
+});
+
+describe('Tsconfig.load(path); → files and references', () => {
+    it(`own files and references are relative to the loaded file (only "path" is kept)`, (t: it.TestContext) => {
+        const { target } = createTsconfig({
+            project: '/p/tsconfig.json',
+            files: {
+                '/p/tsconfig.json': json({
+                    files: [ 'main.ts', '${configDir}/other.ts' ],
+                    references: [ { path: 'packages/a' }, { path: './b/tsconfig.build.json', prepend: true } ]
+                })
+            }
+        });
+
+        t.assert.deepStrictEqual(target.load(), {
+            path: '/p/tsconfig.json',
+            files: [ './main.ts', './other.ts' ],
+            references: [ { path: './packages/a' }, { path: './b/tsconfig.build.json' } ]
+        });
+    });
+
+    it(`files are inherited, rebased to the loaded file`, (t: it.TestContext) => {
+        const { target } = createTsconfig({
+            project: '/p/a/tsconfig.json',
+            files: {
+                '/p/a/tsconfig.json': json({ extends: '../base.json' }),
+                '/p/base.json': json({ files: [ 'main.ts' ] })
+            },
+            extends: { '../base.json': '/p/base.json' }
+        });
+
+        t.assert.deepStrictEqual(target.load().files, [ '../main.ts' ]);
+    });
+
+    it(`references are not inherited`, (t: it.TestContext) => {
+        const { target } = createTsconfig({
+            project: '/p/a/tsconfig.json',
+            files: {
+                '/p/a/tsconfig.json': json({ extends: '../base.json', references: [ { path: '../c' } ] }),
+                '/p/b/tsconfig.json': json({ extends: '../base.json' }),
+                '/p/base.json': json({ references: [ { path: './r' } ] })
+            },
+            extends: { '../base.json': '/p/base.json' }
+        });
+
+        t.assert.deepStrictEqual(target.load().references, [ { path: '../c' } ]);
+    });
+
+    it(`a reference without path → InvalidTsconfigError`, (t: it.TestContext) => {
+        const { target } = createTsconfig({
+            project: '/p/tsconfig.json',
+            files: { '/p/tsconfig.json': json({ references: [ { prepend: true } ] }) }
+        });
+
+        t.assert.throws(() => target.load(), InvalidTsconfigError);
     });
 });
 
 describe('Tsconfig.load(path); → errors', () => {
-    it(`circular extends → CircularExtendsError`, async (t: it.TestContext) => {
+    it(`circular extends → CircularExtendsError`, (t: it.TestContext) => {
         const { target } = createTsconfig({
             project: '/p/tsconfig.json',
             files: {
@@ -316,24 +372,24 @@ describe('Tsconfig.load(path); → errors', () => {
             extends: { './b.json': '/p/b.json', './tsconfig.json': '/p/tsconfig.json' }
         });
 
-        await t.assert.rejects(target.load(), (err: any) => {
+        t.assert.throws(() => target.load(), (err: any) => {
             t.assert.ok(err instanceof CircularExtendsError);
             t.assert.deepStrictEqual(err.chain, [ '/p/tsconfig.json', '/p/b.json', '/p/tsconfig.json' ]);
             return true;
         });
     });
 
-    it(`a file extending itself → CircularExtendsError`, async (t: it.TestContext) => {
+    it(`a file extending itself → CircularExtendsError`, (t: it.TestContext) => {
         const { target } = createTsconfig({
             project: '/p/tsconfig.json',
             files: { '/p/tsconfig.json': json({ extends: '.' }) },
             extends: { '.': '/p/tsconfig.json' }
         });
 
-        await t.assert.rejects(target.load(), CircularExtendsError);
+        t.assert.throws(() => target.load(), CircularExtendsError);
     });
 
-    it(`invalid syntax → InvalidTsconfigError with the file and the SyntaxError`, async (t: it.TestContext) => {
+    it(`invalid syntax → InvalidTsconfigError with the file and the SyntaxError`, (t: it.TestContext) => {
         const { target } = createTsconfig({
             project: '/p/tsconfig.json',
             files: {
@@ -343,7 +399,7 @@ describe('Tsconfig.load(path); → errors', () => {
             extends: { './base.json': '/p/base.json' }
         });
 
-        await t.assert.rejects(target.load(), (err: any) => {
+        t.assert.throws(() => target.load(), (err: any) => {
             t.assert.ok(err instanceof InvalidTsconfigError);
             t.assert.strictEqual(err.path, '/p/base.json');
             t.assert.ok(err.cause instanceof SyntaxError);
@@ -351,51 +407,51 @@ describe('Tsconfig.load(path); → errors', () => {
         });
     });
 
-    it(`invalid value → InvalidTsconfigError`, async (t: it.TestContext) => {
+    it(`invalid value → InvalidTsconfigError`, (t: it.TestContext) => {
         const { target } = createTsconfig({
             project: '/p/tsconfig.json',
             files: { '/p/tsconfig.json': json({ compilerOptions: { target: 'es3' } }) }
         });
 
-        await t.assert.rejects(target.load(), (err: any) => {
+        t.assert.throws(() => target.load(), (err: any) => {
             t.assert.ok(err instanceof InvalidTsconfigError);
             t.assert.strictEqual(err.path, '/p/tsconfig.json');
             return true;
         });
     });
 
-    it(`invalid extends → InvalidTsconfigError caused by InvalidExtendsError`, async (t: it.TestContext) => {
+    it(`invalid extends → InvalidTsconfigError caused by InvalidExtendsError`, (t: it.TestContext) => {
         const { target } = createTsconfig({
             project: '/p/tsconfig.json',
             files: { '/p/tsconfig.json': json({ extends: '' }) }
         });
 
-        await t.assert.rejects(target.load(), (err: any) => {
+        t.assert.throws(() => target.load(), (err: any) => {
             t.assert.ok(err instanceof InvalidTsconfigError);
             t.assert.ok(err.cause instanceof InvalidExtendsError);
             return true;
         });
     });
 
-    it(`unresolved extends → ExtendsNotFoundError`, async (t: it.TestContext) => {
+    it(`unresolved extends → ExtendsNotFoundError`, (t: it.TestContext) => {
         const { target } = createTsconfig({
             project: '/p/tsconfig.json',
             files: { '/p/tsconfig.json': json({ extends: 'missing' }) }
         });
 
-        await t.assert.rejects(target.load(), ExtendsNotFoundError);
+        t.assert.throws(() => target.load(), ExtendsNotFoundError);
     });
 
-    it(`project resolver errors are not wrapped`, async (t: it.TestContext) => {
+    it(`project resolver errors are not wrapped`, (t: it.TestContext) => {
         const target = new Tsconfig({
-            projectResolver: { resolve: async () => { throw new ProjectNotFoundError('/p'); } }
+            projectResolver: { resolve: () => { throw new ProjectNotFoundError('/p'); } }
         });
 
-        await t.assert.rejects(target.load(), ProjectNotFoundError);
+        t.assert.throws(() => target.load(), ProjectNotFoundError);
     });
 
-    it(`read errors are not wrapped`, async (t: it.TestContext) => {
+    it(`read errors are not wrapped`, (t: it.TestContext) => {
         const { target } = createTsconfig({ project: '/p/tsconfig.json', files: {} });
-        await t.assert.rejects(target.load(), { code: 'ENOENT' });
+        t.assert.throws(() => target.load(), { code: 'ENOENT' });
     });
 });

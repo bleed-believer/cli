@@ -4,8 +4,18 @@ import { StringParser } from './parser/string.parser.ts';
 export const tsconfigParser = new ObjectParser({
     required: true,
     keys: {
+        files: new ArrayParser({ parser: new StringParser() }),
         exclude: new ArrayParser({ parser: new StringParser() }),
         include: new ArrayParser({ parser: new StringParser() }),
+        // Not inherited through "extends": only the loaded file's own references are kept.
+        references: new ArrayParser({
+            parser: new ObjectParser({
+                required: true,
+                keys: {
+                    path: new StringParser({ required: true }),
+                }
+            })
+        }),
         compilerOptions: new ObjectParser({
             keys: {
                 target: new LiteralParser({

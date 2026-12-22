@@ -4,8 +4,8 @@
  */
 export interface FileSystemObject {
     /** Reads a JSON file whose root is an object. `undefined` when it doesn't exist or it's not a valid JSON object. */
-    readJsonObject(path: string): Promise<Record<string, unknown> | undefined>;
-    isDirectory(path: string): Promise<boolean>;
-    realpath(path: string): Promise<string>;
-    isFile(path: string): Promise<boolean>;
+    readJsonObject(path: string): Record<string, unknown> | undefined;
+    isDirectory(path: string): boolean;
+    realpath(path: string): string;
+    isFile(path: string): boolean;
 }

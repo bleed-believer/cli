@@ -1,9 +1,9 @@
 import type { FileSystemInject, FileSystemObject, StatsObject } from './interfaces/index.ts';
 
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
 
 /**
- * A wrapper of `node:fs/promises` where a path that doesn't exist (`ENOENT`, `ENOTDIR`)
+ * A wrapper of `node:fs` where a path that doesn't exist (`ENOENT`, `ENOTDIR`)
  * is a `false`/`undefined` result. Any other error (like `EACCES`) is rethrown.
  */
 export class FileSystem implements FileSystemObject {
@@ -11,15 +11,15 @@ export class FileSystem implements FileSystemObject {
 
     constructor(inject?: FileSystemInject) {
         this.#injected = {
-            readFile:   inject?.readFile?.bind(inject)  ?? readFile,
-            realpath:   inject?.realpath?.bind(inject)  ?? realpath,
-            stat:       inject?.stat?.bind(inject)      ?? stat
+            readFileSync:   inject?.readFileSync?.bind(inject)  ?? readFileSync,
+            realpathSync:   inject?.realpathSync?.bind(inject)  ?? realpathSync,
+            statSync:       inject?.statSync?.bind(inject)      ?? statSync
         };
     }
 
-    async #stat(path: string): Promise<StatsObject | undefined> {
+    #stat(path: string): StatsObject | undefined {
         try {
-            return await this.#injected.stat(path);
+            return this.#injected.statSync(path);
         } catch (err) {
             switch ((err as NodeJS.ErrnoException).code) {
                 case 'ENOENT':
@@ -32,14 +32,14 @@ export class FileSystem implements FileSystemObject {
         }
     }
 
-    async readJsonObject(path: string): Promise<Record<string, unknown> | undefined> {
-        if (!await this.isFile(path)) {
+    readJsonObject(path: string): Record<string, unknown> | undefined {
+        if (!this.isFile(path)) {
             return undefined;
         }
 
         let json: unknown;
         try {
-            json = JSON.parse(await this.#injected.readFile(path, 'utf-8'));
+            json = JSON.parse(this.#injected.readFileSync(path, 'utf-8'));
         } catch (err) {
             if (err instanceof SyntaxError) {
                 return undefined;
@@ -53,17 +53,17 @@ export class FileSystem implements FileSystemObject {
             :   undefined;
     }
 
-    async isDirectory(path: string): Promise<boolean> {
-        const stats = await this.#stat(path);
+    isDirectory(path: string): boolean {
+        const stats = this.#stat(path);
         return stats?.isDirectory() ?? false;
     }
 
-    realpath(path: string): Promise<string> {
-        return this.#injected.realpath(path);
+    realpath(path: string): string {
+        return this.#injected.realpathSync(path);
     }
 
-    async isFile(path: string): Promise<boolean> {
-        const stats = await this.#stat(path);
+    isFile(path: string): boolean {
+        const stats = this.#stat(path);
         return stats?.isFile() ?? false;
     }
 }

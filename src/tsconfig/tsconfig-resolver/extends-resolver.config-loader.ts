@@ -18,9 +18,9 @@ export class ConfigLoader {
         };
     }
 
-    async #loadIndex(dir: string): Promise<string | undefined> {
+    #loadIndex(dir: string): string | undefined {
         const path = this.#injected.pathModule.resolve(dir, 'tsconfig.json');
-        if (await this.#injected.fileSystem.isFile(path)) {
+        if (this.#injected.fileSystem.isFile(path)) {
             return path;
         }
     }
@@ -30,13 +30,13 @@ export class ConfigLoader {
      * otherwise its "tsconfig.json" file.
      * @param dir The absolute path of the directory.
      */
-    async loadDirectory(dir: string): Promise<string | undefined> {
+    loadDirectory(dir: string): string | undefined {
         const { pathModule, fileSystem } = this.#injected;
-        const packageJson = await fileSystem.readJsonObject(pathModule.resolve(dir, 'package.json'));
+        const packageJson = fileSystem.readJsonObject(pathModule.resolve(dir, 'package.json'));
 
         if (typeof packageJson?.tsconfig === 'string') {
             const path = pathModule.resolve(dir, packageJson.tsconfig);
-            const loaded = await this.loadFile(path) ?? await this.#loadIndex(path);
+            const loaded = this.loadFile(path) ?? this.#loadIndex(path);
             if (loaded) {
                 return loaded;
             }
@@ -49,11 +49,11 @@ export class ConfigLoader {
      * The path as-is only when it ends with ".json", otherwise with ".json" appended.
      * @param path The absolute path of the file.
      */
-    async loadFile(path: string): Promise<string | undefined> {
+    loadFile(path: string): string | undefined {
         const { fileSystem } = this.#injected;
-        if (path.endsWith('.json') && await fileSystem.isFile(path)) {
+        if (path.endsWith('.json') && fileSystem.isFile(path)) {
             return path;
-        } else if (await fileSystem.isFile(`${path}.json`)) {
+        } else if (fileSystem.isFile(`${path}.json`)) {
             return `${path}.json`;
         }
     }
@@ -62,7 +62,7 @@ export class ConfigLoader {
      * The path as a file, otherwise as a directory.
      * @param path The absolute path.
      */
-    async load(path: string): Promise<string | undefined> {
-        return await this.loadFile(path) ?? await this.loadDirectory(path);
+    load(path: string): string | undefined {
+        return this.loadFile(path) ?? this.loadDirectory(path);
     }
 }

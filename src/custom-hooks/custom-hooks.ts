@@ -1,4 +1,4 @@
-import type { SwcrcData } from '../srcrc/index.ts';
+import type { CompilerOptions, SwcrcData } from '../srcrc/index.ts';
 import type { TsconfigData } from '../tsconfig/index.ts';
 import type { EmitFormat, ModuleFormat, PackageType } from './emit-format.ts';
 import type { ResolveHookContext, LoadHookContext, ResolveFnOutput, LoadFnOutput } from 'node:module';
@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { basename, dirname } from 'node:path';
 
 import { Swcrc } from '../srcrc/index.ts';
+import { TsconfigFinder } from '../tsconfig/index.ts';
 import { getEmitFormat } from './emit-format.ts';
 import { findPackageScope } from './find-package-scope.ts';
 import { resolveSpecifier } from './resolve-specifier.ts';
@@ -17,30 +18,43 @@ import { ModuleFormatMismatchError, TypelessPackageWarning } from './errors/inde
 
 export class CustomHook implements CustomHooksObject {
     #injected: Required<CustomHookInject>;
-    #swcData: SwcrcData;
-    #tsconfigData: TsconfigData;
+    /** tsconfig path → its swc options. */
+    #swcData = new Map<string, SwcrcData>();
     /** The package.json paths already warned about (`''` for files without one). */
     #typelessWarned = new Set<string>();
 
+    /**
+     * @param tsconfigData The tsconfig loaded at startup. Each file uses the tsconfig
+     * that governs it (see `TsconfigFinder`), and this one when none does.
+     * @param inject The dependencies.
+     */
     constructor(tsconfigData: TsconfigData, inject?: CustomHookInject) {
         this.#injected = {
-            readFileSync:   inject?.readFileSync?.bind(inject)  ?? readFileSync,
-            emitWarning:    inject?.emitWarning?.bind(inject)   ?? (warning => process.emitWarning(warning))
+            readFileSync:   inject?.readFileSync?.bind(inject)      ?? readFileSync,
+            emitWarning:    inject?.emitWarning?.bind(inject)       ?? (warning => process.emitWarning(warning)),
+            tsconfigFinder: inject?.tsconfigFinder                  ?? new TsconfigFinder(tsconfigData)
         };
+    }
 
-        // When the tsconfig enables source maps (`sourceMap` or `inlineSourceMap`),
-        // at runtime the map always goes inline in the code: Node only reads it
-        // from the `sourceMappingURL` comment. `sourceRoot` is dropped because it
-        // points to where the emitted files are deployed, not to the local sources.
-        const { sourceRoot: _, sourceMaps, ...swcData } = new Swcrc().transform(tsconfigData);
-        this.#swcData = {
-            ...swcData,
-            sourceMaps: sourceMaps
-            ?   'inline'
-            :   false
-        };
+    #getSwcData(tsconfigData: TsconfigData): SwcrcData {
+        let swcData = this.#swcData.get(tsconfigData.path);
+        if (!swcData) {
+            // When the tsconfig enables source maps (`sourceMap` or `inlineSourceMap`),
+            // at runtime the map always goes inline in the code: Node only reads it
+            // from the `sourceMappingURL` comment. `sourceRoot` is dropped because it
+            // points to where the emitted files are deployed, not to the local sources.
+            const { sourceRoot: _, sourceMaps, ...rest } = new Swcrc().transform(tsconfigData);
+            swcData = {
+                ...rest,
+                sourceMaps: sourceMaps
+                ?   'inline'
+                :   false
+            };
 
-        this.#tsconfigData = tsconfigData;
+            this.#swcData.set(tsconfigData.path, swcData);
+        }
+
+        return swcData;
     }
 
     /**
@@ -69,7 +83,7 @@ export class CustomHook implements CustomHooksObject {
      * Warns, once per package.json, that a file without `"type"` runs as an ES
      * module because the tsconfig emits it that way.
      */
-    #warnTypeless(url: string, path: string): void {
+    #warnTypeless(url: string, path: string, module: CompilerOptions['module']): void {
         const { path: packageJsonPath } = findPackageScope(path, { readFileSync: this.#injected.readFileSync });
         const key = packageJsonPath ?? '';
         if (this.#typelessWarned.has(key)) {
@@ -77,23 +91,19 @@ export class CustomHook implements CustomHooksObject {
         }
 
         this.#typelessWarned.add(key);
-        this.#injected.emitWarning(new TypelessPackageWarning(
-            url,
-            this.#tsconfigData.compilerOptions?.module,
-            packageJsonPath
-        ));
+        this.#injected.emitWarning(new TypelessPackageWarning(url, module, packageJsonPath));
     }
 
-    #transform(source: string, path: string, emitFormat: EmitFormat): string {
+    #transform(source: string, path: string, emitFormat: EmitFormat, tsconfigData: TsconfigData): string {
         const { code } = transformSync(source, {
-            ...this.#swcData,
+            ...this.#getSwcData(tsconfigData),
             module: {
                 type: emitFormat === 'commonjs'
                 ?   'commonjs'
                 :   'es6'
             },
 
-            root: dirname(this.#tsconfigData.path),
+            root: dirname(tsconfigData.path),
             filename: path,
             outputPath: path,
             sourceFileName: basename(path)
@@ -135,8 +145,9 @@ export class CustomHook implements CustomHooksObject {
         const path = fileURLToPath(url);
         const source = this.#injected.readFileSync(path, 'utf-8');
 
+        const tsconfigData = this.#injected.tsconfigFinder.find(path);
         const packageType = this.#getPackageType(extension, format, path);
-        const module = this.#tsconfigData.compilerOptions?.module;
+        const module = tsconfigData.compilerOptions?.module;
         const emitFormat = getEmitFormat(module, extension, packageType);
         const emitted: ModuleFormat = emitFormat === 'commonjs'
         ?   'commonjs'
@@ -153,7 +164,7 @@ export class CustomHook implements CustomHooksObject {
         } else {
             runtimeFormat = emitted;
             if (emitted === 'module') {
-                this.#warnTypeless(url, path);
+                this.#warnTypeless(url, path, module);
             }
         }
 
@@ -170,7 +181,7 @@ export class CustomHook implements CustomHooksObject {
         }
 
         return {
-            source: this.#transform(source, path, emitFormat),
+            source: this.#transform(source, path, emitFormat, tsconfigData),
             format: runtimeFormat,
             shortCircuit: true,
         };

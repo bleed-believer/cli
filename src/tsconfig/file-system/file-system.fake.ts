@@ -25,8 +25,8 @@ export class FileSystemFake implements FileSystemObject {
         }
     }
 
-    async readJsonObject(path: string): Promise<Record<string, unknown> | undefined> {
-        if (!await this.isFile(path)) {
+    readJsonObject(path: string): Record<string, unknown> | undefined {
+        if (!this.isFile(path)) {
             return undefined;
         }
 
@@ -40,14 +40,14 @@ export class FileSystemFake implements FileSystemObject {
         }
     }
 
-    async isDirectory(path: string): Promise<boolean> {
+    isDirectory(path: string): boolean {
         this.#throwIfFails(path);
         return Object
             .keys(this.#files)
             .some(x => x.startsWith(`${path}/`));
     }
 
-    async realpath(path: string): Promise<string> {
+    realpath(path: string): string {
         for (const [ link, real ] of this.#links) {
             if (path === link || path.startsWith(`${link}/`)) {
                 return real + path.slice(link.length);
@@ -57,7 +57,7 @@ export class FileSystemFake implements FileSystemObject {
         return path;
     }
 
-    async isFile(path: string): Promise<boolean> {
+    isFile(path: string): boolean {
         this.#throwIfFails(path);
         return Object.hasOwn(this.#files, path);
     }

@@ -21,8 +21,9 @@ const PATH_LIST_OPTIONS = [
 ] as const satisfies (keyof CompilerOptions)[];
 
 /**
- * Applies a transformation to every path option of a layer (`include`, `exclude`,
- * `paths` targets, `outDir`...). `null` values and the `paths` keys are kept.
+ * Applies a transformation to every path option of a layer (`files`, `include`,
+ * `exclude`, the `references` paths, `paths` targets, `outDir`...). `null` values
+ * and the `paths` keys are kept.
  * @param layer The layer. It's not modified.
  * @param transform The transformation applied to each path.
  * @returns A new layer.
@@ -31,6 +32,14 @@ export function mapLayerPaths(layer: TsconfigLayer, transform: (path: string) =>
     const mapList = <T>(list: T[]) => list.map(x => typeof x === 'string' ? transform(x) : x);
 
     const result: TsconfigLayer = { ...layer };
+    if (layer.files) {
+        result.files = mapList(layer.files);
+    }
+
+    if (layer.references) {
+        result.references = layer.references.map(x => ({ ...x, path: transform(x.path) }));
+    }
+
     if (layer.include) {
         result.include = mapList(layer.include);
     }

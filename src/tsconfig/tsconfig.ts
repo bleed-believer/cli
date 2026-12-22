@@ -9,7 +9,7 @@ import { mergeLayers } from './tsconfig.merge-layers.ts';
 import { stripNulls } from './tsconfig.strip-nulls.ts';
 import { parseJsonc } from './tsconfig.jsonc.ts';
 
-import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import pathModule from 'node:path';
 
 /** Loads a tsconfig file like tsc 7 does: validated, and with its `extends` merged. */
@@ -18,15 +18,15 @@ export class Tsconfig {
 
     constructor(inject?: TsconfigInject) {
         this.#injected = {
-            extendsResolver:    inject?.extendsResolver         ?? new ExtendsResolver(),
-            projectResolver:    inject?.projectResolver         ?? new ProjectResolver(),
-            pathModule:         inject?.pathModule              ?? pathModule,
-            readFile:           inject?.readFile?.bind(inject)  ?? readFile
+            extendsResolver:    inject?.extendsResolver                 ?? new ExtendsResolver(),
+            projectResolver:    inject?.projectResolver                 ?? new ProjectResolver(),
+            pathModule:         inject?.pathModule                      ?? pathModule,
+            readFileSync:       inject?.readFileSync?.bind(inject)      ?? readFileSync
         };
     }
 
-    async #readLayer(path: string): Promise<ParsedTsconfigLayer> {
-        const text = await this.#injected.readFile(path, 'utf-8');
+    #readLayer(path: string): ParsedTsconfigLayer {
+        const text = this.#injected.readFileSync(path, 'utf-8');
         try {
             return parseTsconfigLayer(parseJsonc(text));
         } catch (cause) {
@@ -40,19 +40,21 @@ export class Tsconfig {
      * @param path The absolute path of the file.
      * @param chain The files that extend this one, to detect cycles.
      */
-    async #loadLayer(path: string, chain: readonly string[]): Promise<TsconfigLayer> {
+    #loadLayer(path: string, chain: readonly string[]): TsconfigLayer {
         if (chain.includes(path)) {
             throw new CircularExtendsError([ ...chain, path ]);
         }
 
         const { pathModule, extendsResolver } = this.#injected;
-        const { extends: specifiers, layer } = await this.#readLayer(path);
+        const { extends: specifiers, layer } = this.#readLayer(path);
         const dir = pathModule.parse(path).dir;
 
         let result: TsconfigLayer = {};
         for (const specifier of specifiers) {
-            const basePath = await extendsResolver.resolve(specifier, path);
-            const base = await this.#loadLayer(basePath, [ ...chain, path ]);
+            const basePath = extendsResolver.resolve(specifier, path);
+
+            // "references" isn't inherited, like tsc does
+            const { references: _, ...base } = this.#loadLayer(basePath, [ ...chain, path ]);
             result = mergeLayers(result, rebaseLayer(base, pathModule.parse(basePath).dir, dir, pathModule));
         }
 
@@ -70,10 +72,10 @@ export class Tsconfig {
      * @throws {CircularExtendsError} When the `extends` chain is circular.
      * @throws {InvalidTsconfigError} When a file has invalid syntax or invalid values.
      */
-    async load(path?: string): Promise<TsconfigData> {
+    load(path?: string): TsconfigData {
         const { projectResolver, pathModule } = this.#injected;
-        const tsconfigPath = await projectResolver.resolve(path);
-        const layer = await this.#loadLayer(tsconfigPath, []);
+        const tsconfigPath = projectResolver.resolve(path);
+        const layer = this.#loadLayer(tsconfigPath, []);
         const substituted = substituteConfigDir(layer, pathModule.parse(tsconfigPath).dir, pathModule);
         return { ...stripNulls(substituted), path: tsconfigPath };
     }

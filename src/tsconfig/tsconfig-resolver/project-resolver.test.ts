@@ -23,43 +23,43 @@ describe(`ProjectResolver`, () => {
         describe(`cwd = '/path/to/project'`, () => {
             const cwd = '/path/to/project';
 
-            it(`path = undefined`, async (t: it.TestContext) => {
+            it(`path = undefined`, (t: it.TestContext) => {
                 const target = new ProjectResolver({
                     process: { cwd: () => cwd },
                     ...inject,
                 });
 
-                const path = await target.resolve(undefined);
+                const path = target.resolve(undefined);
                 t.assert.strictEqual(path, '/path/to/project/tsconfig.json');
             });
 
-            it(`path = './tsconfig.json'`, async (t: it.TestContext) => {
+            it(`path = './tsconfig.json'`, (t: it.TestContext) => {
                 const target = new ProjectResolver({
                     process: { cwd: () => cwd },
                     ...inject,
                 });
 
-                const path = await target.resolve('./tsconfig.json');
+                const path = target.resolve('./tsconfig.json');
                 t.assert.strictEqual(path, '/path/to/project/tsconfig.json');
             });
 
-            it(`path = '/path/to/project'`, async (t: it.TestContext) => {
+            it(`path = '/path/to/project'`, (t: it.TestContext) => {
                 const target = new ProjectResolver({
                     process: { cwd: () => cwd },
                     ...inject,
                 });
 
-                const path = await target.resolve('/path/to/project');
+                const path = target.resolve('/path/to/project');
                 t.assert.strictEqual(path, '/path/to/project/tsconfig.json');
             });
 
-            it(`path = '/path/to/project/tsconfig.json'`, async (t: it.TestContext) => {
+            it(`path = '/path/to/project/tsconfig.json'`, (t: it.TestContext) => {
                 const target = new ProjectResolver({
                     process: { cwd: () => cwd },
                     ...inject,
                 });
 
-                const path = await target.resolve('/path/to/project/tsconfig.json');
+                const path = target.resolve('/path/to/project/tsconfig.json');
                 t.assert.strictEqual(path, '/path/to/project/tsconfig.json');
             });
         });
@@ -67,24 +67,24 @@ describe(`ProjectResolver`, () => {
         describe(`cwd = '/path/to/project/inner/folder'`, () => {
             const cwd = '/path/to/project/inner/folder';
 
-            it(`path = undefined`, async (t: it.TestContext) => {
+            it(`path = undefined`, (t: it.TestContext) => {
                 const target = new ProjectResolver({
                     process: { cwd: () => cwd },
                     ...inject,
                 });
 
-                const path = await target.resolve(undefined);
+                const path = target.resolve(undefined);
                 t.assert.strictEqual(path, '/path/to/project/tsconfig.json');
             });
 
-            it(`path = './tsconfig.json' (must fail)`, async (t: it.TestContext) => {
+            it(`path = './tsconfig.json' (must fail)`, (t: it.TestContext) => {
                 const target = new ProjectResolver({
                     process: { cwd: () => cwd },
                     ...inject,
                 });
 
                 try {
-                    await target.resolve('./tsconfig.json');
+                    target.resolve('./tsconfig.json');
                     t.assert.fail(`This call must fail`);
                 } catch (err: any) {
                     t.assert.ok(err instanceof FileNotFoundError);
@@ -92,23 +92,23 @@ describe(`ProjectResolver`, () => {
                 }
             });
 
-            it(`path = '/path/to/project'`, async (t: it.TestContext) => {
+            it(`path = '/path/to/project'`, (t: it.TestContext) => {
                 const target = new ProjectResolver({
                     process: { cwd: () => cwd },
                     ...inject,
                 });
 
-                const path = await target.resolve('/path/to/project');
+                const path = target.resolve('/path/to/project');
                 t.assert.strictEqual(path, '/path/to/project/tsconfig.json');
             });
 
-            it(`path = '/path/to/project/tsconfig.json'`, async (t: it.TestContext) => {
+            it(`path = '/path/to/project/tsconfig.json'`, (t: it.TestContext) => {
                 const target = new ProjectResolver({
                     process: { cwd: () => cwd },
                     ...inject,
                 });
 
-                const path = await target.resolve('/path/to/project/tsconfig.json');
+                const path = target.resolve('/path/to/project/tsconfig.json');
                 t.assert.strictEqual(path, '/path/to/project/tsconfig.json');
             });
         });
@@ -116,14 +116,14 @@ describe(`ProjectResolver`, () => {
         describe(`cwd = '/path/to/another-project'`, () => {
             const cwd = '/path/to/another-project';
 
-            it(`path = undefined (must fail)`, async (t: it.TestContext) => {
+            it(`path = undefined (must fail)`, (t: it.TestContext) => {
                 const target = new ProjectResolver({
                     process: { cwd: () => cwd },
                     ...inject,
                 });
 
                 try {
-                    await target.resolve(undefined);
+                    target.resolve(undefined);
                     t.assert.fail(`This call must fail`);
                 } catch (err: any) {
                     t.assert.ok(err instanceof ProjectNotFoundError);
@@ -131,14 +131,14 @@ describe(`ProjectResolver`, () => {
                 }
             });
 
-            it(`path = './tsconfig.json' (must fail)`, async (t: it.TestContext) => {
+            it(`path = './tsconfig.json' (must fail)`, (t: it.TestContext) => {
                 const target = new ProjectResolver({
                     process: { cwd: () => cwd },
                     ...inject,
                 });
 
                 try {
-                    await target.resolve('./tsconfig.json');
+                    target.resolve('./tsconfig.json');
                     t.assert.fail(`This call must fail`);
                 } catch (err: any) {
                     t.assert.ok(err instanceof FileNotFoundError);
@@ -146,23 +146,23 @@ describe(`ProjectResolver`, () => {
                 }
             });
 
-            it(`path = '/path/to/project'`, async (t: it.TestContext) => {
+            it(`path = '/path/to/project'`, (t: it.TestContext) => {
                 const target = new ProjectResolver({
                     process: { cwd: () => cwd },
                     ...inject,
                 });
 
-                const path = await target.resolve('/path/to/project');
+                const path = target.resolve('/path/to/project');
                 t.assert.strictEqual(path, '/path/to/project/tsconfig.json');
             });
 
-            it(`path = '/path/to/project/tsconfig.json'`, async (t: it.TestContext) => {
+            it(`path = '/path/to/project/tsconfig.json'`, (t: it.TestContext) => {
                 const target = new ProjectResolver({
                     process: { cwd: () => cwd },
                     ...inject,
                 });
 
-                const path = await target.resolve('/path/to/project/tsconfig.json');
+                const path = target.resolve('/path/to/project/tsconfig.json');
                 t.assert.strictEqual(path, '/path/to/project/tsconfig.json');
             });
         });
@@ -170,33 +170,33 @@ describe(`ProjectResolver`, () => {
         describe(`cwd = '/path/to/project' → edge cases`, () => {
             const cwd = '/path/to/project';
 
-            it(`path = 'tsconfig.build.json'`, async (t: it.TestContext) => {
+            it(`path = 'tsconfig.build.json'`, (t: it.TestContext) => {
                 const target = new ProjectResolver({
                     process: { cwd: () => cwd },
                     ...inject,
                 });
 
-                const path = await target.resolve('tsconfig.build.json');
+                const path = target.resolve('tsconfig.build.json');
                 t.assert.strictEqual(path, '/path/to/project/tsconfig.build.json');
             });
 
-            it(`path = '/path/to/project/inner/../tsconfig.json' (normalized)`, async (t: it.TestContext) => {
+            it(`path = '/path/to/project/inner/../tsconfig.json' (normalized)`, (t: it.TestContext) => {
                 const target = new ProjectResolver({
                     process: { cwd: () => cwd },
                     ...inject,
                 });
 
-                const path = await target.resolve('/path/to/project/inner/../tsconfig.json');
+                const path = target.resolve('/path/to/project/inner/../tsconfig.json');
                 t.assert.strictEqual(path, '/path/to/project/tsconfig.json');
             });
 
-            it(`path = './inner' (directory without tsconfig.json)`, async (t: it.TestContext) => {
+            it(`path = './inner' (directory without tsconfig.json)`, (t: it.TestContext) => {
                 const target = new ProjectResolver({
                     process: { cwd: () => cwd },
                     ...inject,
                 });
 
-                await t.assert.rejects(
+                t.assert.throws(
                     () => target.resolve('./inner'),
                     (err: any) => {
                         t.assert.ok(err instanceof FileNotFoundError);
@@ -206,13 +206,13 @@ describe(`ProjectResolver`, () => {
                 );
             });
 
-            it(`path = '/path/to/nothing' (nonexistent)`, async (t: it.TestContext) => {
+            it(`path = '/path/to/nothing' (nonexistent)`, (t: it.TestContext) => {
                 const target = new ProjectResolver({
                     process: { cwd: () => cwd },
                     ...inject,
                 });
 
-                await t.assert.rejects(
+                t.assert.throws(
                     () => target.resolve('/path/to/nothing'),
                     (err: any) => {
                         t.assert.ok(err instanceof FileNotFoundError);
@@ -222,13 +222,13 @@ describe(`ProjectResolver`, () => {
                 );
             });
 
-            it(`path = '/path/to/locked' (EACCES is rethrown)`, async (t: it.TestContext) => {
+            it(`path = '/path/to/locked' (EACCES is rethrown)`, (t: it.TestContext) => {
                 const target = new ProjectResolver({
                     process: { cwd: () => cwd },
                     ...inject,
                 });
 
-                await t.assert.rejects(
+                t.assert.throws(
                     () => target.resolve('/path/to/locked'),
                     (err: any) => {
                         t.assert.ok(!(err instanceof FileNotFoundError));
@@ -242,13 +242,13 @@ describe(`ProjectResolver`, () => {
         describe(`cwd = '/path/to/locked'`, () => {
             const cwd = '/path/to/locked';
 
-            it(`path = undefined (EACCES is rethrown)`, async (t: it.TestContext) => {
+            it(`path = undefined (EACCES is rethrown)`, (t: it.TestContext) => {
                 const target = new ProjectResolver({
                     process: { cwd: () => cwd },
                     ...inject,
                 });
 
-                await t.assert.rejects(
+                t.assert.throws(
                     () => target.resolve(undefined),
                     (err: any) => {
                         t.assert.ok(!(err instanceof FileNotFoundError));

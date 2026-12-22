@@ -3,7 +3,7 @@ import { registerHooks, setSourceMapsSupport } from 'node:module';
 import { CustomHook } from './custom-hooks/index.ts';
 import { Tsconfig } from './tsconfig/index.ts';
 
-const tsconfigData = await new Tsconfig().load();
+const tsconfigData = new Tsconfig().load();
 const customHooks = new CustomHook(tsconfigData);
 setSourceMapsSupport(true);
 registerHooks({

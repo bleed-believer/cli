@@ -18,7 +18,7 @@ describe('parseTsconfigLayer(raw); → valid files', () => {
     });
 
     it(`unknown keys are ignored`, (t: it.TestContext) => {
-        const { layer } = parseTsconfigLayer({ files: [ 'a.ts' ], compilerOptions: { foo: 1 } });
+        const { layer } = parseTsconfigLayer({ watchOptions: { watchFile: 'useFsEvents' }, compilerOptions: { foo: 1 } });
         t.assert.deepStrictEqual(layer, { compilerOptions: {} });
     });
 

@@ -5,5 +5,5 @@ export interface TsconfigInject {
     projectResolver?: Pick<ProjectResolver, 'resolve'>;
     pathModule?: PathModule;
 
-    readFile?(path: string, encoding: 'utf-8'): Promise<string>;
+    readFileSync?(path: string, encoding: 'utf-8'): string;
 }

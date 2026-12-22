@@ -18,13 +18,13 @@ export class ProjectResolver {
     }
 
     /** Without `-p`, tsc searches a "tsconfig.json" file upwards from cwd. */
-    async #searchUpwards(cwd: string): Promise<string> {
+    #searchUpwards(cwd: string): string {
         const { resolve, parse } = this.#injected.pathModule;
 
         let folder = cwd;
         while (true) {
             const path = resolve(folder, 'tsconfig.json');
-            if (await this.#injected.fileSystem.isFile(path)) {
+            if (this.#injected.fileSystem.isFile(path)) {
                 return path;
             } else if (folder === parse(folder).root) {
                 throw new ProjectNotFoundError(cwd);
@@ -38,16 +38,16 @@ export class ProjectResolver {
      * With `-p`, a file is used as-is and a directory must contain a "tsconfig.json" file.
      * @param path The absolute path.
      */
-    async #loadPath(path: string): Promise<string> {
+    #loadPath(path: string): string {
         const { pathModule, fileSystem } = this.#injected;
-        if (await fileSystem.isFile(path)) {
+        if (fileSystem.isFile(path)) {
             return path;
-        } else if (!await fileSystem.isDirectory(path)) {
+        } else if (!fileSystem.isDirectory(path)) {
             throw new FileNotFoundError(path);
         }
 
         const innerPath = pathModule.resolve(path, 'tsconfig.json');
-        if (!await fileSystem.isFile(innerPath)) {
+        if (!fileSystem.isFile(innerPath)) {
             throw new FileNotFoundError(innerPath);
         }
 
@@ -62,7 +62,7 @@ export class ProjectResolver {
      * @throws {ProjectNotFoundError} When no path was given and the upward search found nothing.
      * @throws {FileNotFoundError} When the given path (or its "tsconfig.json" file) doesn't exist.
      */
-    resolve(path?: string): Promise<string> {
+    resolve(path?: string): string {
         const cwd = this.#injected.process.cwd();
         return typeof path === 'undefined'
             ?   this.#searchUpwards(cwd)

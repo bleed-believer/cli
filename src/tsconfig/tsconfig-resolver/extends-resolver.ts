@@ -33,11 +33,11 @@ export class ExtendsResolver {
     }
 
     /** The file as-is (even without extension), otherwise with ".json" appended. Directories aren't accepted. */
-    async #loadFilePath(path: string): Promise<string | undefined> {
+    #loadFilePath(path: string): string | undefined {
         const { fileSystem } = this.#injected;
-        if (await fileSystem.isFile(path)) {
+        if (fileSystem.isFile(path)) {
             return path;
-        } else if (!path.endsWith('.json') && await fileSystem.isFile(`${path}.json`)) {
+        } else if (!path.endsWith('.json') && fileSystem.isFile(`${path}.json`)) {
             return `${path}.json`;
         }
     }
@@ -58,7 +58,7 @@ export class ExtendsResolver {
      * @returns The absolute path of the extended tsconfig file.
      * @throws {ExtendsNotFoundError} When the specifier can't be resolved.
      */
-    async resolve(specifier: string, configPath: string): Promise<string> {
+    resolve(specifier: string, configPath: string): string {
         const { resolve, parse } = this.#injected.pathModule;
         const absoluteConfigPath = resolve(this.#injected.process.cwd(), configPath);
         const dir = parse(absoluteConfigPath).dir;
@@ -67,10 +67,10 @@ export class ExtendsResolver {
         const normalized = specifier.replaceAll('\\', '/');
         const path = (
             this.#isFilePath(normalized)
-                ?   await this.#loadFilePath(resolve(dir, normalized))
+                ?   this.#loadFilePath(resolve(dir, normalized))
                 :   normalized === '.' || normalized === '..'
-                ?   await this.#configLoader.loadDirectory(resolve(dir, normalized))
-                :   await this.#packageResolver.resolve(normalized, dir)
+                ?   this.#configLoader.loadDirectory(resolve(dir, normalized))
+                :   this.#packageResolver.resolve(normalized, dir)
         );
 
         if (!path) {

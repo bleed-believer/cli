@@ -11,5 +11,5 @@ export interface PackageResolverOptions {
      * @param path The absolute path inside the package.
      * @returns The resolved file, or `undefined` when it can't be loaded.
      */
-    loadWithoutExports(path: string): Promise<string | undefined>;
+    loadWithoutExports(path: string): string | undefined;
 }

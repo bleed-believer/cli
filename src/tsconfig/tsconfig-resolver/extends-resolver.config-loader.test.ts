@@ -11,86 +11,86 @@ const createLoader = (files: Record<string, string>) => new ConfigLoader({
 });
 
 describe('ConfigLoader.loadFile(path); → file rules inside packages', () => {
-    it(`'x.json' → as-is`, async (t: it.TestContext) => {
+    it(`'x.json' → as-is`, (t: it.TestContext) => {
         const target = createLoader({ '/d/x.json': '{}' });
-        t.assert.strictEqual(await target.loadFile('/d/x.json'), '/d/x.json');
+        t.assert.strictEqual(target.loadFile('/d/x.json'), '/d/x.json');
     });
 
-    it(`'x' → "x.json"`, async (t: it.TestContext) => {
+    it(`'x' → "x.json"`, (t: it.TestContext) => {
         const target = createLoader({ '/d/x.json': '{}' });
-        t.assert.strictEqual(await target.loadFile('/d/x'), '/d/x.json');
+        t.assert.strictEqual(target.loadFile('/d/x'), '/d/x.json');
     });
 
-    it(`'x' → a file without extension is not accepted`, async (t: it.TestContext) => {
+    it(`'x' → a file without extension is not accepted`, (t: it.TestContext) => {
         const target = createLoader({ '/d/x': '{}' });
-        t.assert.strictEqual(await target.loadFile('/d/x'), undefined);
+        t.assert.strictEqual(target.loadFile('/d/x'), undefined);
     });
 
-    it(`'x.json' → "x.json.json" when "x.json" doesn't exist`, async (t: it.TestContext) => {
+    it(`'x.json' → "x.json.json" when "x.json" doesn't exist`, (t: it.TestContext) => {
         const target = createLoader({ '/d/x.json.json': '{}' });
-        t.assert.strictEqual(await target.loadFile('/d/x.json'), '/d/x.json.json');
+        t.assert.strictEqual(target.loadFile('/d/x.json'), '/d/x.json.json');
     });
 });
 
 describe('ConfigLoader.loadDirectory(dir); → directory rules', () => {
-    it(`"tsconfig.json"`, async (t: it.TestContext) => {
+    it(`"tsconfig.json"`, (t: it.TestContext) => {
         const target = createLoader({ '/d/tsconfig.json': '{}' });
-        t.assert.strictEqual(await target.loadDirectory('/d'), '/d/tsconfig.json');
+        t.assert.strictEqual(target.loadDirectory('/d'), '/d/tsconfig.json');
     });
 
-    it(`"tsconfig" field, ".json" is appended`, async (t: it.TestContext) => {
+    it(`"tsconfig" field, ".json" is appended`, (t: it.TestContext) => {
         const target = createLoader({
             '/d/package.json': json({ tsconfig: './base' }),
             '/d/base.json': '{}',
             '/d/tsconfig.json': '{}'
         });
 
-        t.assert.strictEqual(await target.loadDirectory('/d'), '/d/base.json');
+        t.assert.strictEqual(target.loadDirectory('/d'), '/d/base.json');
     });
 
-    it(`"tsconfig" field pointing to a directory`, async (t: it.TestContext) => {
+    it(`"tsconfig" field pointing to a directory`, (t: it.TestContext) => {
         const target = createLoader({
             '/d/package.json': json({ tsconfig: './cfg' }),
             '/d/cfg/tsconfig.json': '{}'
         });
 
-        t.assert.strictEqual(await target.loadDirectory('/d'), '/d/cfg/tsconfig.json');
+        t.assert.strictEqual(target.loadDirectory('/d'), '/d/cfg/tsconfig.json');
     });
 
-    it(`"tsconfig" field that can't be loaded → "tsconfig.json"`, async (t: it.TestContext) => {
+    it(`"tsconfig" field that can't be loaded → "tsconfig.json"`, (t: it.TestContext) => {
         const target = createLoader({
             '/d/package.json': json({ tsconfig: './base' }),
             '/d/base': '{}',
             '/d/tsconfig.json': '{}'
         });
 
-        t.assert.strictEqual(await target.loadDirectory('/d'), '/d/tsconfig.json');
+        t.assert.strictEqual(target.loadDirectory('/d'), '/d/tsconfig.json');
     });
 
-    it(`"main" and non-string "tsconfig" fields are ignored`, async (t: it.TestContext) => {
+    it(`"main" and non-string "tsconfig" fields are ignored`, (t: it.TestContext) => {
         const target = createLoader({
             '/d/package.json': json({ main: './main.json', tsconfig: 1 }),
             '/d/main.json': '{}',
             '/d/tsconfig.json': '{}'
         });
 
-        t.assert.strictEqual(await target.loadDirectory('/d'), '/d/tsconfig.json');
+        t.assert.strictEqual(target.loadDirectory('/d'), '/d/tsconfig.json');
     });
 
-    it(`nothing to load → undefined`, async (t: it.TestContext) => {
+    it(`nothing to load → undefined`, (t: it.TestContext) => {
         const target = createLoader({ '/d/package.json': '{}' });
-        t.assert.strictEqual(await target.loadDirectory('/d'), undefined);
+        t.assert.strictEqual(target.loadDirectory('/d'), undefined);
     });
 });
 
 describe('ConfigLoader.load(path); → file, then directory', () => {
-    it(`"sub.json" wins over "sub/tsconfig.json"`, async (t: it.TestContext) => {
+    it(`"sub.json" wins over "sub/tsconfig.json"`, (t: it.TestContext) => {
         const target = createLoader({ '/d/sub.json': '{}', '/d/sub/tsconfig.json': '{}' });
-        t.assert.strictEqual(await target.load('/d/sub'), '/d/sub.json');
+        t.assert.strictEqual(target.load('/d/sub'), '/d/sub.json');
     });
 
-    it(`directory when there's no file`, async (t: it.TestContext) => {
+    it(`directory when there's no file`, (t: it.TestContext) => {
         const target = createLoader({ '/d/sub/tsconfig.json': '{}' });
-        t.assert.strictEqual(await target.load('/d/sub'), '/d/sub/tsconfig.json');
+        t.assert.strictEqual(target.load('/d/sub'), '/d/sub/tsconfig.json');
     });
 });
