@@ -1,23 +1,61 @@
 {
     "name": "@bleed-believer/cli",
-    "type": "module",
     "version": "2.0.0",
+    "description": "Run and build TypeScript with Node.js using your tsconfig.json: path aliases, decorators, enums and the module format work like after compiling with tsc. Transformed with swc.",
+    "keywords": [
+        "typescript",
+        "ts",
+        "swc",
+        "tsconfig",
+        "paths",
+        "path-alias",
+        "loader",
+        "register-hooks",
+        "runner",
+        "build",
+        "transpile",
+        "decorators",
+        "ts-node",
+        "tsx"
+    ],
+    "homepage": "https://github.com/bleed-believer/cli#readme",
+    "bugs": {
+        "url": "https://github.com/bleed-believer/cli/issues"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/bleed-believer/cli.git"
+    },
+    "license": "MIT",
+    "author": "sleep-written",
+    "type": "module",
+    "engines": {
+        "node": ">=26.0.0"
+    },
+    "files": [
+        "dist"
+    ],
     "bin": {
-        "bleed": "./dist/bin.js"
+        "bleed": "dist/bin.js"
     },
     "exports": {
         ".": {
             "import": "./dist/index.js"
         }
     },
+    "publishConfig": {
+        "access": "public"
+    },
     "scripts": {
         "build:cls": "rm -rf dist",
         "build:src": "node ./src/bin.ts build ./tsconfig.build.json",
-        "build": "node --run build:cls && node --run build:src"
+        "build": "node --run build:cls && node --run build:src",
+        "check": "tsc --noEmit",
+        "test": "node --test \"src/**/*.test.ts\"",
+        "prepublishOnly": "node --run check && node --run test && node --run build"
     },
     "dependencies": {
-        "@swc/core": "^1.16.18",
-        "json5": "^2.2.3"
+        "@swc/core": "^1.16.18"
     },
     "allowScripts": {
         "@swc/core@1.16.32": true

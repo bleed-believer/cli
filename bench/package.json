@@ -1,0 +1,23 @@
+{
+    "name": "@bleed-believer/cli-bench",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "start": "node ./run.ts start",
+        "build": "node ./run.ts build"
+    },
+    "devDependencies": {
+        "@swc-node/register": "1.12.1",
+        "@swc/cli": "0.8.2",
+        "@swc/core": "1.16.32",
+        "esbuild": "0.28.2",
+        "jiti": "2.7.0",
+        "ts-node": "10.9.2",
+        "tsx": "4.23.16",
+        "typescript": "5.9.3"
+    },
+    "allowScripts": {
+        "@swc/core@1.16.32": true,
+        "esbuild@0.28.2": true
+    }
+}

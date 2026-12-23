@@ -1,0 +1,8 @@
+{
+    "extends": "../tsconfig.json",
+    "include": [ "./*.ts" ],
+    "compilerOptions": {
+        "rootDir": "..",
+        "typeRoots": [ "../node_modules/@types" ]
+    }
+}

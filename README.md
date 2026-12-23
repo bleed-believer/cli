@@ -290,6 +290,20 @@ Run on an Intel Xeon Silver 4114 (6 CPUs) with Linux and Node.js 26.15.0;
 jiti 2.7.0, Deno 2.5.3, TypeScript 7.1.2 and 5.9.3, @swc/cli 0.8.2 and
 esbuild 0.28.2.
 
+To run them, from a clone of the repository (Deno is skipped when it isn't
+installed):
+
+```shell
+npm install && npm run build
+npm install --prefix ./bench
+node ./bench/run.ts start
+node ./bench/run.ts build --project a-3000 --runs 3
+```
+
+The projects are generated in `bench/projects/` the first time. Each project
+prints its results, and at the end a table like the ones below. `--only` and
+`--skip` take a regular expression to choose the tools by their name.
+
 ### Running
 
 |                                  |    a-300 |    b-300 |   a-3000 |   b-3000 |
