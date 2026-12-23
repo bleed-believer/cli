@@ -174,7 +174,8 @@ npx bleed build ./tsconfig.build.json
 
 -   **Like tsc 7**: `extends` (relative paths and packages, with their
     `exports`), `${configDir}`, and every path option relative to the file that
-    declares it.
+    declares it. Comments and trailing commas are allowed, but not the rest of
+    JSON5 (single quotes, unquoted keys), as in `tsc`.
 -   **Path aliases**: imports that match `compilerOptions.paths` are resolved.
 -   **Full TypeScript syntax**, not only type stripping: enums, namespaces,
     parameter properties, decorators (legacy ones with `experimentalDecorators`,
@@ -377,3 +378,7 @@ of one per module. `@swc/cli` ran with the same swc options as `bleed build`.
     extension in the output (relative imports are rewritten).
 -   **TypeScript files inside `node_modules`** are transformed too, while Node
     refuses to run them.
+
+## License
+
+[MIT](./LICENSE)
