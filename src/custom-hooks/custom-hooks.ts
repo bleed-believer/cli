@@ -2,6 +2,7 @@ import type { CompilerOptions, SwcrcData } from '../srcrc/index.ts';
 import type { TsconfigData } from '../tsconfig/index.ts';
 import type { EmitFormat, ModuleFormat, PackageType } from './emit-format.ts';
 import type { ResolveHookContext, LoadHookContext, ResolveFnOutput, LoadFnOutput } from 'node:module';
+import type { Options } from '@swc/core';
 import type { CustomHookInject, CustomHooksObject, LoadHookFunction, ResolveHookFunction } from './interfaces/index.ts';
 
 import { readFileSync } from 'node:fs';
@@ -32,7 +33,8 @@ export class CustomHook implements CustomHooksObject {
         this.#injected = {
             readFileSync:   inject?.readFileSync?.bind(inject)      ?? readFileSync,
             emitWarning:    inject?.emitWarning?.bind(inject)       ?? (warning => process.emitWarning(warning)),
-            tsconfigFinder: inject?.tsconfigFinder                  ?? new TsconfigFinder(tsconfigData)
+            tsconfigFinder: inject?.tsconfigFinder                  ?? new TsconfigFinder(tsconfigData),
+            cache:          inject?.cache                           ?? null
         };
     }
 
@@ -95,7 +97,7 @@ export class CustomHook implements CustomHooksObject {
     }
 
     #transform(source: string, path: string, emitFormat: EmitFormat, tsconfigData: TsconfigData): string {
-        const { code } = transformSync(source, {
+        const options: Options = {
             ...this.#getSwcData(tsconfigData),
             module: {
                 type: emitFormat === 'commonjs'
@@ -107,8 +109,16 @@ export class CustomHook implements CustomHooksObject {
             filename: path,
             outputPath: path,
             sourceFileName: basename(path)
-        });
+        };
 
+        const { cache } = this.#injected;
+        const cached = cache?.get(path, source, options);
+        if (cached !== undefined) {
+            return cached;
+        }
+
+        const { code } = transformSync(source, options);
+        cache?.set(path, source, options, code);
         return code;
     }
 

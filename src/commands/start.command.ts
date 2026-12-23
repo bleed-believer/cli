@@ -1,8 +1,7 @@
 import type { Command } from '../cli/index.ts';
 
+import { childEnv, loaderUrl, noCacheOption, runNode } from './utils/index.ts';
 import { CLI } from '../cli/index.ts';
-import { loaderUrl } from './loader-url.ts';
-import { runNode } from './run-node.ts';
 
 const settings = {
     positionals: [ 'start', ':target' ],
@@ -13,18 +12,19 @@ const settings = {
             type: 'boolean',
             default: false,
             info: `Restarts the program when its files change (Node's --watch)`
-        }
+        },
+        'no-cache': noCacheOption
     }
 } as const;
 
 export const startCommand: Command<typeof settings> = CLI.createCommand(
     settings,
-    async ({ positionals: { target }, flags: { watch }, args }) => {
+    async ({ positionals: { target }, flags: { watch, 'no-cache': noCache }, args }) => {
         const nodeArgs = [ '--import', loaderUrl, target, ...args ];
         if (watch) {
             nodeArgs.unshift('--watch');
         }
 
-        await runNode(nodeArgs);
+        await runNode(nodeArgs, childEnv(noCache));
     }
 );

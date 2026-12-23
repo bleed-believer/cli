@@ -54,12 +54,12 @@ node --import @bleed-believer/cli ./src/index.ts server --dev
 node --watch --import @bleed-believer/cli ./src/index.ts
 ```
 
-### `bleed start <target> [-w] [-- args]`
+### `bleed start <target> [-w] [--no-cache] [-- args]`
 
 Does the same in a child Node process: the arguments after `--` go to your
 program, and `-w` (`--watch`) restarts it when its files change (Node's own
-watch mode). The signals sent to `bleed` reach your program, and `bleed` ends
-with your program's exit code.
+watch mode). `--no-cache` disables the [cache](#cache). The signals sent to
+`bleed` reach your program, and `bleed` ends with your program's exit code.
 
 ```shell
 npx bleed start ./src/index.ts -- server --dev
@@ -67,15 +67,16 @@ npx bleed start ./src/index.ts -- server --dev
 
 ## Running tests
 
-### `bleed test [...patterns] [-w] [-- node-options]`
+### `bleed test [...patterns] [-w] [--no-cache] [-- node-options]`
 
 Runs your tests with Node's test runner through this package, like
 `node --import @bleed-believer/cli --test`. Every test file runs in its own
 process with the loader. The patterns are globs of test files, expanded by Node
 (quote them so your shell doesn't); without them, Node's default patterns are
 used. The arguments after `--` are options for Node, and `-w` (`--watch`) runs
-the tests again when their files change. `bleed` ends with the test runner's
-exit code (1 when a test fails).
+the tests again when their files change. `--no-cache` disables the
+[cache](#cache). `bleed` ends with the test runner's exit code (1 when a test
+fails).
 
 ```shell
 npx bleed test "src/**/*.test.ts"
@@ -85,12 +86,12 @@ npx bleed test -w "src/**/*.test.ts" -- --test-name-pattern="parser"
 
 ## Building
 
-### `bleed build [project]`
+### `bleed build [project] [--no-cache]`
 
 Transpiles a project with swc and writes the files where `tsc` would write
 them. `project` is a tsconfig file, or a folder with a `tsconfig.json`, like
 `tsc -p`. Without it, a `tsconfig.json` is searched upwards from the current
-folder.
+folder. `--no-cache` disables the [cache](#cache).
 
 ```shell
 npx bleed build
@@ -228,6 +229,111 @@ package.json to make both behave the same, or silence the warning:
 ```shell
 node --disable-warning=TypelessPackageWarning --import @bleed-believer/cli ./src/index.ts
 ```
+
+## Cache
+
+Running (the loader, `bleed start`, `bleed test`) and `bleed build` keep what
+swc emits for each file, and transform it again only when its source, its
+options or the swc version change. When running, Node's compile cache is also
+enabled, so Node keeps the compiled code of every module it loads (the
+JavaScript emitted by swc included). In synthetic projects of 3000 files, a run
+with the caches ready took between 40% and 60% of the time of a run without
+them, and the first run between 15% and 30% longer, because it fills them (see
+[Benchmarks](#benchmarks)).
+
+-   **Where**: `node_modules/.cache/@bleed-believer/cli/` of the nearest
+    folder, from the current one upwards, with a package.json and a
+    `node_modules` folder (in a monorepo, the package's own or the
+    workspace's). Without one, a folder in the system's temporary folder.
+    `run/` and `build/` keep the swc results, and `v8/` Node's compile cache.
+-   **One entry per file**, like Node's compile cache: editing a file replaces
+    its entry, so the cache doesn't grow with every change. The entries of
+    deleted or moved files stay until you remove the folder.
+-   **Several processes** (like the ones of `bleed test`) can share it.
+-   **Disable it** with the `--no-cache` flag of `bleed start`, `bleed test`
+    and `bleed build`, or with `BLEED_DISABLE_CACHE=1` (also for the loader
+    used with `node --import`). It's worth it where every run starts without
+    the cache, like CI jobs that install `node_modules` from scratch: there
+    the cache would only add the cost of filling it. Node's compile cache
+    still follows its own variables: `NODE_COMPILE_CACHE` replaces its folder
+    and `NODE_DISABLE_COMPILE_CACHE=1` disables it.
+-   **Clear it** by removing the folder.
+-   **A tsconfig whose `paths` has a pattern with several substitutions**
+    (`"@lib/*": ["./src/*", "./vendor/*"]`) isn't cached: swc uses the first
+    substitution whose file exists, so its output depends on other files.
+
+```shell
+npx bleed build --no-cache
+BLEED_DISABLE_CACHE=1 node --import @bleed-believer/cli ./src/index.ts
+rm -rf node_modules/.cache/@bleed-believer/cli
+```
+
+## Benchmarks
+
+The time from launch to exit of two synthetic projects, with 300 and 3000
+modules imported by one entry file, in milliseconds. Each value is the median
+of 7 runs (300 modules) or 5 runs (3000 modules), after a warm-up round, with
+the tools run in turns. The output of every tool was checked: it must print
+the same result.
+
+-   **a**: TypeScript that only needs its types removed (interfaces, types,
+    classes and functions), with `.ts` imports.
+-   **b**: path aliases (`@app/*`), enums, parameter properties and legacy
+    decorators (`experimentalDecorators`).
+
+**Warm** means the cache was filled by a previous run, **cold** that it was
+empty, so the run fills it, and **no cache** that it's disabled
+(`--no-cache`, or `TSX_DISABLE_CACHE=1` for tsx).
+
+Run on an Intel Xeon Silver 4114 (6 CPUs) with Linux and Node.js 26.15.0;
+@swc/core 1.16.32, tsx 4.23.16, @swc-node/register 1.12.1, ts-node 10.9.2,
+jiti 2.7.0, Deno 2.5.3, TypeScript 7.1.2 and 5.9.3, @swc/cli 0.8.2 and
+esbuild 0.28.2.
+
+### Running
+
+|                                  |    a-300 |    b-300 |   a-3000 |   b-3000 |
+| -------------------------------- | -------: | -------: | -------: | -------: |
+| `bleed start`, warm              |      497 |  **540** |    1,840 |**2,382** |
+| `bleed start`, cold              |      723 |      919 |    3,900 |    6,185 |
+| `bleed start --no-cache`         |      642 |      813 |    3,101 |    5,346 |
+| `tsx`, warm                      |      507 |      603 |    2,514 |    3,382 |
+| `tsx`, cold                      |    1,615 |    1,798 |   12,194 |   14,365 |
+| `tsx`, no cache                  |    1,533 |    1,730 |   11,191 |   13,315 |
+| `@swc-node/register`             |    1,081 |    1,202 |    5,830 |    7,430 |
+| `node` (type stripping)          |      425 |        — |    2,531 |        — |
+| `jiti`, warm                     |      387 |        — |    2,799 |        — |
+| `ts-node`, `transpileOnly`       |    2,481 |        — |   17,298 |        — |
+| `ts-node`, type checking         |    3,824 |        — |   23,373 |        — |
+| `ts-node`, with swc              |    3,824 |        — |   23,387 |        — |
+| `deno`, warm                     |  **143** |        — |  **928** |        — |
+
+In bold, the fastest of each column. —: it can't run the project. Node.js
+only removes types (no enums, parameter properties nor decorators), and none
+of them reads the `paths` of the tsconfig. `bleed start` and `tsx` run the
+program in a child process. Deno is another runtime.
+
+### Building
+
+|                                  |    a-300 |    b-300 |   a-3000 |   b-3000 |
+| -------------------------------- | -------: | -------: | -------: | -------: |
+| `bleed build`, warm              |      235 |      246 |      807 |      879 |
+| `bleed build`, cold              |      286 |      318 |    1,266 |    1,621 |
+| `bleed build --no-cache`         |      246 |      281 |      932 |    1,340 |
+| `@swc/cli`                       |      377 |      430 |    1,700 |    2,165 |
+| `tsc` 7                          |      276 |    312 ✗ |    1,615 |  2,001 ✗ |
+| `tsc` 7 `--noCheck`              |      200 |    219 ✗ |      808 |  1,056 ✗ |
+| `tsc` 5.9                        |    2,350 |  2,720 ✗ |   12,647 | 17,004 ✗ |
+| `tsc` 5.9 `--noCheck`            |    1,367 |  1,656 ✗ |    6,282 |  8,895 ✗ |
+| `esbuild`, one output per file   |     77 ✗ |     89 ✗ |    784 ✗ |    924 ✗ |
+| `esbuild --bundle`               |   **52** |   **69** |  **429** |  **820** |
+
+In bold, the fastest of each column. ✗: the output doesn't run. `tsc` doesn't
+replace path aliases, and `esbuild` without `--bundle` neither replaces them
+nor rewrites the `.ts` imports (`tsc` ran with
+`--rewriteRelativeImportExtensions`). `tsc` without `--noCheck` also
+type-checks the project, and `esbuild --bundle` writes a single file instead
+of one per module. `@swc/cli` ran with the same swc options as `bleed build`.
 
 ## Upgrading from v1
 

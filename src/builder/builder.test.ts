@@ -1,9 +1,12 @@
 import type { BuilderInject, DirentObject } from './interfaces/index.ts';
 import type { CompilerOptions } from '../srcrc/index.ts';
 import type { TsconfigData } from '../tsconfig/index.ts';
+import type { TransformCacheObject } from '../transform-cache/index.ts';
+import type { Options } from '@swc/core';
 
 import { describe, it } from 'node:test';
 import posix from 'node:path/posix';
+import { transform } from '@swc/core';
 
 import { DeclarationsSkippedWarning, FileOutsideRootDirError } from './errors/index.ts';
 import { Builder } from './builder.ts';
@@ -256,5 +259,87 @@ describe('Builder.build(tsconfig); → errors', () => {
     it('no files: no results', async (t: it.TestContext) => {
         const fake = new FilesFake({});
         t.assert.deepStrictEqual(await new Builder(fake).build(tsconfig({})), []);
+    });
+});
+
+/** A cache in memory, keyed by path, source and options (like `TransformCache` validates its entries). */
+class CacheFake implements TransformCacheObject {
+    readonly entries = new Map<string, string>();
+    readonly sets: string[] = [];
+
+    #key(path: string, source: string, options: Options): string {
+        return JSON.stringify([ path, source, options ]);
+    }
+
+    get(path: string, source: string, options: Options): string | undefined {
+        return this.entries.get(this.#key(path, source, options));
+    }
+
+    set(path: string, source: string, options: Options, result: string): void {
+        this.sets.push(path);
+        this.entries.set(this.#key(path, source, options), result);
+    }
+}
+
+describe('Builder.build(tsconfig); → cache', () => {
+    const options: CompilerOptions = { outDir: './dist', rootDir: './src', sourceMap: true, declaration: true, isolatedDeclarations: true };
+    const files = {
+        '/p/package.json':  '{ "type": "module" }',
+        '/p/src/a.ts':      'export const a: number = 1;\n',
+    };
+
+    /** Builds with a `transform` that counts its calls. */
+    async function build(cache: CacheFake, sources: Record<string, string> = files) {
+        const fake = new FilesFake(sources);
+        let transforms = 0;
+        const builder = new Builder({
+            ...fake,
+            readdirSync: fake.readdirSync.bind(fake),
+            readFileSync: fake.readFileSync.bind(fake),
+            readFile: fake.readFile.bind(fake),
+            writeFile: fake.writeFile.bind(fake),
+            mkdir: fake.mkdir.bind(fake),
+            emitWarning: fake.emitWarning.bind(fake),
+            transform: (code, options) => {
+                transforms++;
+                return transform(code, options);
+            },
+            cache
+        });
+
+        const results = await builder.build(tsconfig(options));
+        return { results, written: fake.written, transforms };
+    }
+
+    it('a hit → the same outputs (JavaScript, map, declarations) without transforming', async (t: it.TestContext) => {
+        const cache = new CacheFake();
+        const first = await build(cache);
+        const second = await build(cache);
+
+        t.assert.strictEqual(first.transforms, 1);
+        t.assert.strictEqual(second.transforms, 0);
+        t.assert.deepStrictEqual(second.results, first.results);
+        t.assert.deepStrictEqual(second.written, first.written);
+        t.assert.deepStrictEqual([ ...second.written.keys() ].sort(), [ '/p/dist/a.d.ts', '/p/dist/a.js', '/p/dist/a.js.map' ]);
+    });
+
+    it('the source changed → transformed again', async (t: it.TestContext) => {
+        const cache = new CacheFake();
+        await build(cache);
+        const second = await build(cache, { ...files, '/p/src/a.ts': 'export const a: number = 2;\n' });
+
+        t.assert.strictEqual(second.transforms, 1);
+        t.assert.match(second.written.get('/p/dist/a.js')!, /a = 2/);
+    });
+
+    it('the declarations fail → nothing kept, so the error is reported in every build', async (t: it.TestContext) => {
+        const cache = new CacheFake();
+        const sources = { ...files, '/p/src/a.ts': 'export function f(x: number) { return x; }\n' };
+        const first = await build(cache, sources);
+        const second = await build(cache, sources);
+
+        t.assert.deepStrictEqual(cache.sets, []);
+        t.assert.match(String(first.results[0].error), /TS9007/);
+        t.assert.match(String(second.results[0].error), /TS9007/);
     });
 });

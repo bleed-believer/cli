@@ -34,7 +34,8 @@ export class Builder {
             emitWarning:    inject?.emitWarning?.bind(inject)       ?? (warning => process.emitWarning(warning)),
             pathModule:     inject?.pathModule                      ?? pathModule,
             process:        inject?.process                         ?? globalThis.process,
-            concurrency:    inject?.concurrency                     ?? availableParallelism()
+            concurrency:    inject?.concurrency                     ?? availableParallelism(),
+            cache:          inject?.cache                           ?? null
         };
     }
 
@@ -53,6 +54,17 @@ export class Builder {
                 rewriteRelativeImportExtensions: true
             }
         };
+    }
+
+    /**
+     * Transforms a source file, keeping the result in the cache. Only what succeeds is
+     * kept: a file whose declarations fail is transformed again in the next build,
+     * so its error is reported again.
+     */
+    async #transformAndCache(source: string, code: string, options: Options): Promise<Output> {
+        const output = await this.#injected.transform(code, options);
+        this.#injected.cache?.set(source, code, options, JSON.stringify(output));
+        return output;
     }
 
     async #write(path: string, data: string, outputs: string[]): Promise<void> {
@@ -111,10 +123,13 @@ export class Builder {
 
         const code = await this.#injected.readFile(source, 'utf-8');
         const emitDeclarations = !!swcData.jsc?.experimental?.emitIsolatedDts;
+        const cached = this.#injected.cache?.get(source, code, options);
         let declarationsError: unknown;
         let output: Output;
         try {
-            output = await this.#injected.transform(code, options);
+            output = cached !== undefined
+            ?   JSON.parse(cached) as Output
+            :   await this.#transformAndCache(source, code, options);
         } catch (err) {
             if (!emitDeclarations) {
                 throw err;

@@ -2,6 +2,8 @@ import type { LoadFnOutput, LoadHookContext } from 'node:module';
 import type { CompilerOptions } from '../srcrc/interfaces/index.ts';
 import type { TsconfigData } from '../tsconfig/index.ts';
 import type { CustomHookInject } from './interfaces/index.ts';
+import type { TransformCacheObject } from '../transform-cache/index.ts';
+import type { Options } from '@swc/core';
 
 import { describe, it } from 'node:test';
 
@@ -411,5 +413,71 @@ describe('CustomHook.load(url, context, nextLoad); → monorepo (a tsconfig per 
         const { target, fake } = createTarget();
         target.load('file:///t/src/esm.ts', context(null), nextLoad);
         t.assert.strictEqual((fake.warnings[0] as TypelessPackageWarning).module, 'preserve');
+    });
+});
+
+/** A cache in memory, keyed by path, source and options (like `TransformCache` validates its entries). */
+class CacheFake implements TransformCacheObject {
+    readonly entries = new Map<string, string>();
+    readonly sets: string[] = [];
+
+    #key(path: string, source: string, options: Options): string {
+        return JSON.stringify([ path, source, options ]);
+    }
+
+    get(path: string, source: string, options: Options): string | undefined {
+        return this.entries.get(this.#key(path, source, options));
+    }
+
+    set(path: string, source: string, options: Options, result: string): void {
+        this.sets.push(path);
+        this.entries.set(this.#key(path, source, options), result);
+    }
+}
+
+describe('CustomHook.load(url, context, nextLoad); → cache', () => {
+    const options: CompilerOptions = { module: 'esnext' };
+    const hook = (fake: FilesFake, cache: CacheFake) => new CustomHook(tsconfig(options), {
+        ...inject(fake, tsconfig(options)),
+        cache
+    });
+
+    it('a miss → transformed and kept; a hit → the kept result, not transformed again', (t: it.TestContext) => {
+        const cache = new CacheFake();
+        const first = String(hook(files, cache).load('file:///m/src/esm.ts', context('module-typescript'), nextLoad).source);
+        t.assert.deepStrictEqual(cache.sets, [ '/m/src/esm.ts' ]);
+        t.assert.match(first, esmSyntax);
+
+        for (const key of cache.entries.keys()) {
+            cache.entries.set(key, 'kept');
+        }
+
+        const second = hook(files, cache).load('file:///m/src/esm.ts', context('module-typescript'), nextLoad);
+        t.assert.strictEqual(second.source, 'kept');
+        t.assert.strictEqual(second.format, 'module');
+        t.assert.deepStrictEqual(cache.sets, [ '/m/src/esm.ts' ]);
+    });
+
+    it('the source changed → transformed again', (t: it.TestContext) => {
+        const cache = new CacheFake();
+        hook(new FilesFake({ '/m/package.json': '{ "type": "module" }', '/m/src/a.ts': 'export const a = 1;' }), cache)
+            .load('file:///m/src/a.ts', context('module-typescript'), nextLoad);
+
+        const output = hook(new FilesFake({ '/m/package.json': '{ "type": "module" }', '/m/src/a.ts': 'export const a = 2;' }), cache)
+            .load('file:///m/src/a.ts', context('module-typescript'), nextLoad);
+
+        t.assert.match(String(output.source), /a = 2/);
+        t.assert.deepStrictEqual(cache.sets, [ '/m/src/a.ts', '/m/src/a.ts' ]);
+    });
+
+    it('a format mismatch → throws before using the cache', (t: it.TestContext) => {
+        const cache = new CacheFake();
+        t.assert.throws(
+            () => new CustomHook(tsconfig({ module: 'commonjs' }), { ...inject(files, tsconfig({ module: 'commonjs' })), cache })
+                .load('file:///m/src/esm.ts', context('module-typescript'), nextLoad),
+            ModuleFormatMismatchError
+        );
+
+        t.assert.deepStrictEqual(cache.sets, []);
     });
 });

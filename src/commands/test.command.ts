@@ -1,8 +1,7 @@
 import type { Command } from '../cli/index.ts';
 
+import { childEnv, loaderUrl, noCacheOption, runNode } from './utils/index.ts';
 import { CLI } from '../cli/index.ts';
-import { loaderUrl } from './loader-url.ts';
-import { runNode } from './run-node.ts';
 
 const settings = {
     positionals: [ 'test', '...:patterns' ],
@@ -13,19 +12,20 @@ const settings = {
             type: 'boolean',
             default: false,
             info: `Runs the tests again when their files change (Node's --watch)`
-        }
+        },
+        'no-cache': noCacheOption
     }
 } as const;
 
 export const testCommand: Command<typeof settings> = CLI.createCommand(
     settings,
-    async ({ positionals: { patterns }, flags: { watch }, args }) => {
+    async ({ positionals: { patterns }, flags: { watch, 'no-cache': noCache }, args }) => {
         // Node passes the `--import` on to the process of each test file.
         const nodeArgs = [ '--import', loaderUrl, '--test', ...args, ...patterns ];
         if (watch) {
             nodeArgs.unshift('--watch');
         }
 
-        await runNode(nodeArgs);
+        await runNode(nodeArgs, childEnv(noCache));
     }
 );

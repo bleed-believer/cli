@@ -1,4 +1,4 @@
-import { relative } from 'node:path';
+import { join, relative } from 'node:path';
 import { styleText } from 'node:util';
 
 import type { Command } from '../cli/index.ts';
@@ -7,6 +7,8 @@ import { CLI } from '../cli/index.ts';
 import { banner } from '../banner.ts';
 import { Builder } from '../builder/index.ts';
 import { Tsconfig } from '../tsconfig/index.ts';
+import { getCacheDir, TransformCache } from '../transform-cache/index.ts';
+import { noCacheOption } from './utils/index.ts';
 
 const describeError = (err: unknown) => err instanceof Error
 ?   err.message
@@ -14,12 +16,15 @@ const describeError = (err: unknown) => err instanceof Error
 
 const settings = {
     positionals: [ 'build', ':project?' ],
-    info: `Transpiles a TypeScript project with swc, writing the files where tsc would. [project] is a tsconfig file, or a folder with a "tsconfig.json" (like tsc -p). Without it, a "tsconfig.json" is searched upwards from the current folder.`
+    info: `Transpiles a TypeScript project with swc, writing the files where tsc would. [project] is a tsconfig file, or a folder with a "tsconfig.json" (like tsc -p). Without it, a "tsconfig.json" is searched upwards from the current folder.`,
+    options: {
+        'no-cache': noCacheOption
+    }
 } as const;
 
 export const buildCommand: Command<typeof settings> = CLI.createCommand(
     settings,
-    async ({ positionals: { project } }) => {
+    async ({ positionals: { project }, flags: { 'no-cache': noCache } }) => {
         console.log(banner);
         const cwd = process.cwd();
         const show = (path: string) => styleText('greenBright', `"${relative(cwd, path)}"`);
@@ -34,7 +39,14 @@ export const buildCommand: Command<typeof settings> = CLI.createCommand(
         }
 
         console.info('Building', show(tsconfig.path) + '...');
-        const results = await new Builder().build(tsconfig);
+        const cacheDir = noCache
+        ?   null
+        :   getCacheDir();
+        const results = await new Builder({
+            cache: cacheDir !== null
+            ?   new TransformCache(join(cacheDir, 'build'))
+            :   null
+        }).build(tsconfig);
         let failed = 0;
         for (const { source, outputs, error } of results) {
             if (error === undefined) {

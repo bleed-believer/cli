@@ -9,10 +9,11 @@ const FORWARDED_SIGNALS: NodeJS.Signals[] = [ 'SIGINT', 'SIGTERM', 'SIGHUP' ];
  * While it runs, the signals sent to the CLI are passed on to the program,
  * except a `SIGINT` from the terminal (Ctrl+C), which the program already gets.
  * @param args The arguments for Node.
+ * @param env The environment of the child (by default, this process's).
  */
-export function runNode(args: string[]): Promise<void> {
+export function runNode(args: string[], env?: NodeJS.ProcessEnv): Promise<void> {
     return new Promise((resolve, reject) => {
-        const child = spawn(process.execPath, args, { stdio: 'inherit' });
+        const child = spawn(process.execPath, args, { stdio: 'inherit', env });
         const forward = (signal: NodeJS.Signals) => {
             if (signal !== 'SIGINT' || !process.stdin.isTTY) {
                 child.kill(signal);
