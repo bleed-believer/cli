@@ -20,6 +20,7 @@ describe('transformTarget(target);', () => {
         [ 'es2023',     'es2023' ],
         [ 'es2024',     'es2024' ],
         [ 'es2025',     'esnext' ],
+        [ 'es2026',     'esnext' ],
         [ 'esnext',     'esnext' ],
     ];
 
