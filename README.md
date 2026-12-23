@@ -301,9 +301,21 @@ node ./bench/run.ts start
 node ./bench/run.ts build --project a-3000 --runs 3
 ```
 
-The projects are generated in `bench/projects/` the first time. Each project
-prints its results, and at the end a table like the ones below. `--only` and
-`--skip` take a regular expression to choose the tools by their name.
+-   **bleed is measured from `dist/`**: run `npm run build` again after
+    changing its code.
+-   **`--project`** takes `a` or `b` and a number of modules, like `b-1000`,
+    and can be repeated. The projects are generated in `bench/projects/` the
+    first time, always the same for the same name.
+-   **`--runs`** sets the measured runs of each tool (by default 7 up to 1000
+    modules and 5 above), and **`--only`** and **`--skip`** take a regular
+    expression to choose the tools by their name. `--help` lists the options.
+-   **It takes a while**: about 20 minutes for `start` with the four projects,
+    mostly ts-node (about 20 s per run with 3000 modules; `--skip ts-node`
+    leaves about 8), and about 5 for `build`. Other programs running at the
+    same time change the results.
+-   **The output**: each project prints the median, the fastest and slowest
+    runs of each tool, and whether its output was right. At the end, a table
+    like the ones below.
 
 ### Running
 
